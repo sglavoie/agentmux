@@ -46,6 +46,8 @@ func backendProbeWith(available, running bool, agents int) cli.BackendProbe {
 		ServerDir: func() string { return "/tmp/agent-mux-test" },
 		Listening: func(string) bool { return running },
 		Pinned:    func(string) string { return "/runtime/bin/tmux" },
+		// The fake generation's PID must never resolve against the host.
+		Executable: func(string) (string, error) { return "/runtime/bin/tmux", nil },
 		Survey: func() ([]backend.Pane, string, error) {
 			panes := make([]backend.Pane, agents)
 			for i := range panes {
@@ -87,6 +89,9 @@ func TestBackendStatusJSONIsTheVersionedReport(t *testing.T) {
 	status := envelope.Data
 	if status.LaunchBackend != "tmux" || !status.Tmux.Available || !status.Tmux.Verified || status.Server.Agents != 2 {
 		t.Fatalf("status = %+v", status)
+	}
+	if status.Server.Executable != "/runtime/bin/tmux" {
+		t.Fatalf("server executable = %q, want the fixture's tmux", status.Server.Executable)
 	}
 	// Consumers iterate these; null would make them branch.
 	if !strings.Contains(out, `"problems":[]`) {
