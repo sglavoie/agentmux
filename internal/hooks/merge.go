@@ -114,6 +114,12 @@ func mergeViaContract(contract harness.HookContract, homeDir string, account con
 	if err != nil {
 		return MergeResult{}, fmt.Errorf("computing hooks for %s: %w", path, err)
 	}
+	if account.EffectiveHarness() == harness.Codex && fileExisted {
+		newData, err = restoreCodexTrustedOrder(homeDir, path, newData)
+		if err != nil {
+			return MergeResult{}, fmt.Errorf("restoring trusted hook order for %s: %w", path, err)
+		}
+	}
 
 	if fileExisted && bytes.Equal(existingData, newData) {
 		return MergeResult{Account: account.Name, Path: path, Status: MergeSkipped}, nil

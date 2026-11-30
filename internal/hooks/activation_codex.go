@@ -200,7 +200,15 @@ func parseCodexFeatureOverride(value string) (bool, bool) {
 
 func (e *activationEvaluator) inspectCodexTrust(states map[string]codexHookState, disabledEvents []string, bypass bool, launchName, settingsPath string, status *AccountStatus) {
 	disabled := stringSet(disabledEvents)
-	data, err := os.ReadFile(status.Path)
+	// Codex keys trust by the canonical hook source path, including when its
+	// home or hooks.json is a symlink. Alias keys can describe another source
+	// identity and must not override a canonical disable or hash mismatch.
+	trustPath, err := filepath.EvalSymlinks(status.Path)
+	if err != nil {
+		addActivationIssue(status, ActivationUnverified, "codex_trust_unavailable", err.Error(), status.Path)
+		return
+	}
+	data, err := os.ReadFile(trustPath)
 	if err != nil {
 		addActivationIssue(status, ActivationUnverified, "codex_trust_unavailable", err.Error(), status.Path)
 		return
@@ -228,7 +236,7 @@ func (e *activationEvaluator) inspectCodexTrust(states map[string]codexHookState
 					continue
 				}
 				found++
-				key := fmt.Sprintf("%s:%s:%d:%d", status.Path, eventSnakeCase(contract.CanonicalName), groupIndex, handlerIndex)
+				key := fmt.Sprintf("%s:%s:%d:%d", trustPath, eventSnakeCase(contract.CanonicalName), groupIndex, handlerIndex)
 				state, ok := states[key]
 				if ok && state.Enabled != nil && !*state.Enabled {
 					addActivationIssue(status, ActivationFailure, "codex_hook_disabled", launchName+": "+contract.CanonicalName+" is disabled in hooks.state", settingsPath)

@@ -49,12 +49,7 @@ extension AppDelegate: AMXLookupDelegate {
                 sessionStatus(runtimeSessionID: id, completion: completion)
             }
         }
-        // Doctor reads the build an app reports only to compare it with the
-        // daemon's; the daemon decides nothing by it. A live stream is kept,
-        // and the next subscribe carries it.
-        if subscribeRequest.report(build: found.report), store.feed == .live {
-            Self.logger.notice("amx build changed; reported at the next subscribe")
-        }
+        reportAMXBuild(found.report, reconnect: connection.reconnectNow)
         snapshot.daemonStatus = store.daemonStatus
         preferences = snapshot
         publishPreferences()
@@ -62,6 +57,15 @@ extension AppDelegate: AMXLookupDelegate {
         watchConfig()
         // The first subscribe waited for this, so it reports the build.
         startSubscription()
+    }
+
+    /// Doctor compares this report with the daemon's build. Publish a changed
+    /// report immediately, so an update cannot leave the old hash registered.
+    /// An unchanged build keeps the live connection.
+    func reportAMXBuild(_ build: AMXBuildReport?, reconnect: () -> Void) {
+        guard subscribeRequest.report(build: build), store.feed == .live else { return }
+        Self.logger.notice("amx build changed; subscribing with the new build")
+        reconnect()
     }
 
     func lookupStartedProbing(_ lookup: AMXLookup) {

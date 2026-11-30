@@ -135,6 +135,25 @@ func TestActivationCodexExactTrustIsHealthy(t *testing.T) {
 		t.Fatalf("MergeAll: %v", err)
 	}
 	hooksPath := filepath.Join(home, "hooks.json")
+	trustPath, err := filepath.EvalSymlinks(hooksPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	trusted := codexTrustFixture(t, hooksPath, trustPath)
+	if err := os.WriteFile(filepath.Join(home, "config.toml"), []byte(trusted), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	statuses, err := StatusAll(cfg, testBin)
+	if err != nil {
+		t.Fatalf("StatusAll: %v", err)
+	}
+	if statuses[0].Activation != ActivationHealthy {
+		t.Fatalf("status = %+v, want exact-definition trust healthy", statuses[0])
+	}
+}
+
+func codexTrustFixture(t *testing.T, hooksPath, trustPath string) string {
+	t.Helper()
 	data, err := os.ReadFile(hooksPath)
 	if err != nil {
 		t.Fatal(err)
@@ -154,20 +173,83 @@ func TestActivationCodexExactTrustIsHealthy(t *testing.T) {
 		}
 		for groupIndex, group := range groups {
 			for handlerIndex, handler := range group.Hooks {
-				key := fmt.Sprintf("%s:%s:%d:%d", hooksPath, eventSnakeCase(contract.CanonicalName), groupIndex, handlerIndex)
+				key := fmt.Sprintf("%s:%s:%d:%d", trustPath, eventSnakeCase(contract.CanonicalName), groupIndex, handlerIndex)
 				fmt.Fprintf(&trusted, "\n[hooks.state.%q]\ntrusted_hash = %q\n", key, codexDefinitionHash(contract.CanonicalName, group.Matcher, handler))
 			}
 		}
 	}
-	if err := os.WriteFile(filepath.Join(home, "config.toml"), []byte(trusted.String()), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	statuses, err := StatusAll(cfg, testBin)
-	if err != nil {
-		t.Fatalf("StatusAll: %v", err)
-	}
-	if statuses[0].Activation != ActivationHealthy {
-		t.Fatalf("status = %+v, want exact-definition trust healthy", statuses[0])
+	return trusted.String()
+}
+
+func TestActivationCodexTrustUsesCanonicalHookSource(t *testing.T) {
+	stubActivationEvidence(t, map[string]string{"codex": "0.144.4"})
+	for _, linkHome := range []bool{false, true} {
+		for _, trustCase := range []struct {
+			name  string
+			issue string
+		}{
+			{name: "canonical"},
+			{name: "alias only", issue: "codex_hook_untrusted"},
+			{name: "canonical disabled", issue: "codex_hook_disabled"},
+			{name: "canonical modified", issue: "codex_hook_modified"},
+		} {
+			t.Run(fmt.Sprintf("home_link=%t/%s", linkHome, trustCase.name), func(t *testing.T) {
+				root := t.TempDir()
+				home := filepath.Join(root, "home")
+				if err := os.MkdirAll(home, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if linkHome {
+					alias := filepath.Join(root, "alias")
+					if err := os.Symlink(home, alias); err != nil {
+						t.Fatal(err)
+					}
+					home = alias
+				}
+				cfg := &config.Config{Accounts: []config.Account{{Name: "work", Harness: harness.Codex, HomeDir: home}}}
+				if _, err := MergeAll(cfg, "", testBin); err != nil {
+					t.Fatal(err)
+				}
+				hooksPath := filepath.Join(home, "hooks.json")
+				if !linkHome {
+					target := filepath.Join(root, "managed-hooks.json")
+					if err := os.Rename(hooksPath, target); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Symlink(target, hooksPath); err != nil {
+						t.Fatal(err)
+					}
+				}
+				canonical, err := filepath.EvalSymlinks(hooksPath)
+				if err != nil {
+					t.Fatal(err)
+				}
+				trusted := codexTrustFixture(t, hooksPath, canonical)
+				aliasTrust := strings.TrimPrefix(codexTrustFixture(t, hooksPath, hooksPath), "[hooks.state]\n")
+				switch trustCase.name {
+				case "alias only":
+					trusted = "[hooks.state]\n" + aliasTrust
+				case "canonical disabled":
+					trusted = strings.ReplaceAll(trusted, "trusted_hash =", "enabled = false\ntrusted_hash =") + aliasTrust
+				case "canonical modified":
+					trusted = strings.ReplaceAll(trusted, "sha256:", "sha256:modified-") + aliasTrust
+				}
+				if err := os.WriteFile(filepath.Join(home, "config.toml"), []byte(trusted), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				statuses, err := StatusAll(cfg, testBin)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if trustCase.issue == "" {
+					if statuses[0].Activation != ActivationHealthy {
+						t.Fatalf("expected healthy canonical trust: %+v", statuses[0])
+					}
+				} else if statuses[0].Activation != ActivationFailure || !hasActivationIssue(statuses[0], trustCase.issue) {
+					t.Fatalf("expected %s: %+v", trustCase.issue, statuses[0])
+				}
+			})
+		}
 	}
 }
 

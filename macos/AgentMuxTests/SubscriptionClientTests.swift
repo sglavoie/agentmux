@@ -245,6 +245,7 @@ final class SubscriptionClientTests: XCTestCase {
     /// The app's own request path: the build `resolveBinary` reports goes
     /// into `SubscribeRequestSource`, whose `params` the client sends, and a
     /// changed selection is what makes the app subscribe again.
+    @MainActor
     func testSubscribeReportsResolvedAMXBuild() throws {
         let daemonBinary = directory.appendingPathComponent("amx-daemon")
         let otherBinary = directory.appendingPathComponent("amx-other")
@@ -266,27 +267,30 @@ final class SubscriptionClientTests: XCTestCase {
         let mismatching = try XCTUnwrap(AMXBuildReport.of(binary: otherBinary, version: version))
         XCTAssertNotEqual(mismatching.binaryHash, daemonHash)
 
-        let source = SubscribeRequestSource(clientVersion: "test")
-        XCTAssertTrue(source.report(build: matching))
-        XCTAssertFalse(source.report(build: matching), "an unchanged selection needs no new subscribe")
+        let suite = "amx-build-report-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let app = AppDelegate(preferencesModel: PreferencesModel(defaults: defaults))
+        let source = app.subscribeRequest
+        app.reportAMXBuild(matching) { XCTFail("the initial report has no live stream to reconnect") }
 
         let requests = Locked<[String]>([])
         let script: (FakeConnection) -> Void = { conn in
             if let line = conn.readLine() { requests.set(requests.get() + [line]) }
             conn.write(WireFixture.ack)
-            Thread.sleep(forTimeInterval: 3)
+            Thread.sleep(forTimeInterval: 10)
             conn.close()
         }
         server = try FakeStreamServer(directory: directory, scripts: [script, script, script])
         let recorder = startClient(server!.path, request: source.params)
         XCTAssertTrue(recorder.wait { $0.subscribedCount == 1 })
+        app.store.apply(snapshot: WorkspaceFixture.snapshot([]))
+        app.reportAMXBuild(matching) { XCTFail("an unchanged build must keep the live subscription") }
 
         // The selection changes to another artifact, then to none at all.
-        XCTAssertTrue(source.report(build: mismatching))
-        client?.reconnectNow()
+        app.reportAMXBuild(mismatching) { self.client?.reconnectNow() }
         XCTAssertTrue(recorder.wait { $0.subscribedCount == 2 })
-        XCTAssertTrue(source.report(build: nil))
-        client?.reconnectNow()
+        app.reportAMXBuild(nil) { self.client?.reconnectNow() }
         XCTAssertTrue(recorder.wait { $0.subscribedCount == 3 })
 
         let blocks = try requests.get().map { line -> [String: Any] in
@@ -306,7 +310,7 @@ final class SubscriptionClientTests: XCTestCase {
         // With nothing resolved the field is absent, the shape every daemon
         // since protocol 1 accepts and an older app always sent.
         XCTAssertNil(blocks[2]["amx_build"])
-        XCTAssertEqual(blocks[2]["client_version"] as? String, "test")
+        XCTAssertEqual(blocks[2]["client_version"] as? String, AppDelegate.appVersion)
     }
 
     func testStopEndsTheThreadPromptly() throws {

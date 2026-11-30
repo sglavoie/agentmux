@@ -70,9 +70,47 @@ func (codexHookContract) MergeData(existingData []byte, disabledEvents []string,
 		return nil, err
 	}
 
-	merged := stripAmxGroups(existingHooks)
+	// Codex trust keys contain the group and handler indices. Replace an
+	// existing Agent Mux group in place instead of moving it behind user hooks.
+	merged := make(map[string][]hookGroup, len(existingHooks)+len(expected))
+	for event, groups := range existingHooks {
+		replaced := false
+		for _, group := range groups {
+			if !isAmxGroup(group) {
+				merged[event] = append(merged[event], group)
+				continue
+			}
+			if !replaced && len(expected[event]) == 1 && group.Matcher == expected[event][0].Matcher {
+				// Keep colocated user handlers at their existing handler indices.
+				var handlers []hookEntry
+				for _, entry := range group.Hooks {
+					if !isAmxHookEntry(entry) {
+						handlers = append(handlers, entry)
+					} else if !replaced {
+						handlers = append(handlers, expected[event][0].Hooks...)
+						replaced = true
+					}
+				}
+				group.Hooks = handlers
+				merged[event] = append(merged[event], group)
+				continue
+			}
+			if !replaced {
+				merged[event] = append(merged[event], expected[event]...)
+				replaced = true
+			}
+			// Preserve user handlers that were placed in a managed group.
+			kept := stripAmxGroups(map[string][]hookGroup{event: {group}})
+			merged[event] = append(merged[event], kept[event]...)
+		}
+		if !replaced {
+			merged[event] = append(merged[event], expected[event]...)
+		}
+	}
 	for event, groups := range expected {
-		merged[event] = append(merged[event], groups...)
+		if _, exists := existingHooks[event]; !exists {
+			merged[event] = groups
+		}
 	}
 	for event, groups := range merged {
 		if len(groups) == 0 {

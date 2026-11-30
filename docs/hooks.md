@@ -38,6 +38,13 @@ Hook installation is harness-aware:
 - **Copilot**: writes `$COPILOT_HOME/hooks/agent-mux.json`
 - **Codex**: writes `$CODEX_HOME/hooks.json`
 
+Codex approvals identify the resolved hook file, group position, and exact
+command definition. Hook status resolves symlinks before checking approvals.
+Sync preserves existing Agent Mux hook positions. It can also restore an order
+changed by an older sync when every affected command already has a matching
+approval at its destination. It never writes trust records or approves a new
+definition; existing disable settings remain effective.
+
 The hook command is
 `amx hook-indicator <event> --harness=<claude|codex|copilot>`. Generated hooks
 always include `--harness` so the daemon knows which harness produced the

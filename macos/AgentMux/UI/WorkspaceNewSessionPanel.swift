@@ -45,9 +45,9 @@ final class WorkspaceNewSessionPanel {
     let model: WorkspaceNewSessionModel
     let panel = NSPanel(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
     private(set) var directoryPicker: NSOpenPanel?
-    private let makeDirectoryPicker: () -> NSOpenPanel
+    private let makeDirectoryPicker: @MainActor () -> NSOpenPanel
 
-    init(model: WorkspaceNewSessionModel, makeDirectoryPicker: @escaping () -> NSOpenPanel = { NSOpenPanel() }) {
+    init(model: WorkspaceNewSessionModel, makeDirectoryPicker: @escaping @MainActor () -> NSOpenPanel = { NSOpenPanel() }) {
         self.model = model
         self.makeDirectoryPicker = makeDirectoryPicker
         WorkspaceWindowChrome.adopt(panel)
