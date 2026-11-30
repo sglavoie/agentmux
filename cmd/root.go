@@ -41,7 +41,7 @@ import (
 	"github.com/spf13/pflag"
 )
 
-const version = "0.15.0"
+const version = "0.16.0"
 
 var (
 	dashboardBackend string
