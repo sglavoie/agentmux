@@ -206,6 +206,12 @@ extension WorkspaceWindowTests {
         XCTAssertFalse(menu.items[1].isEnabled)
         XCTAssertTrue(menu.items[2].isEnabled)
         workspace.window.layoutIfNeeded()
+        let sessionRow = try XCTUnwrap(workspace.sidebar.rowView(atRow: sessionIndex, makeIfNecessary: false) as? WorkspaceSessionRowView)
+        sessionRow.layoutSubtreeIfNeeded()
+        XCTAssertEqual(cell.frame.minY, sessionRow.bounds.minY + 2)
+        XCTAssertEqual(cell.frame.maxY, sessionRow.bounds.maxY - 2)
+        XCTAssertEqual(sessionRow.selectionBorder.frame.minY, cell.frame.minY)
+        XCTAssertEqual(sessionRow.selectionBorder.frame.height, cell.frame.height)
         for (index, button) in cell.compactTerminalButtons.enumerated() {
             let frame = button.convert(button.bounds, to: cell)
             XCTAssertGreaterThan(frame.minX, cell.bounds.minX + cell.bounds.width * 0.4)
@@ -218,6 +224,7 @@ extension WorkspaceWindowTests {
         for terminal in terminals {
             let line = try XCTUnwrap(workspace.items.firstIndex(of: .view(terminal)))
             XCTAssertEqual(workspace.tableView(workspace.sidebar, heightOfRow: line), 1)
+            XCTAssertEqual(workspace.sidebar.rect(ofRow: line).height, 1)
         }
         cell.compactTerminalButtons[0].performClick(nil)
         XCTAssertEqual(workspace.viewSelection, terminals[0].id)

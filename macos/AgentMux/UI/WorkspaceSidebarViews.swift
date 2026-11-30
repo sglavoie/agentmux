@@ -7,6 +7,14 @@ import AppKit
 class WorkspaceSidebarView: NSTableView {
     var onPeek: (() -> Void)?
     var onWidthChanged: (() -> Void)?
+    var isSessionRow: ((Int) -> Bool)?
+
+    override func frameOfCell(atColumn column: Int, row: Int) -> NSRect {
+        let frame = super.frameOfCell(atColumn: column, row: row)
+        guard isSessionRow?(row) == true else { return frame }
+        return frame.insetBy(dx: 0, dy: WorkspaceSessionRowView.verticalPadding)
+    }
+
     var projectDividers = IndexSet() {
         didSet {
             enumerateAvailableRowViews { rowView, row in self.syncProjectDivider(rowView, row: row) }

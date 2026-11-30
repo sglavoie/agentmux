@@ -470,7 +470,9 @@ extension WorkspaceWindowController {
         case let .view(view) where compactSidebar && view.kind == .terminal && view.besideRuntimeSessionID != nil:
             return 1
         case let .row(row):
-            return (row.name.isEmpty ? 38 : 54) + (compactSidebar || stories.text(for: row.key).isEmpty ? 0 : 16)
+            let contentHeight: CGFloat = row.name.isEmpty ? 38 : 54
+            let storyHeight: CGFloat = compactSidebar || stories.text(for: row.key).isEmpty ? 0 : 16
+            return contentHeight + storyHeight + 2 * WorkspaceSessionRowView.verticalPadding
         case .navigation, .view: return 38
         }
     }

@@ -20,6 +20,10 @@ extension WorkspaceWindowController {
         sidebar.delegate = self
         sidebar.target = self
         sidebar.action = #selector(rowClicked(_:))
+        sidebar.isSessionRow = { [weak self] index in
+            guard let self, self.items.indices.contains(index), case .row = self.items[index] else { return false }
+            return true
+        }
         sidebar.onPointerChanged = { [weak self] in self?.reloadSidebar() }
         sidebar.onPeek = { [weak self] in
             guard let self, self.items.indices.contains(self.sidebar.selectedRow),

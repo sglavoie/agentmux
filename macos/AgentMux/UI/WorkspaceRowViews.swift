@@ -72,6 +72,7 @@ class WorkspaceRowView: NSTableRowView {
     static let selectionInset: CGFloat = 10
     static let selectionRadius: CGFloat = 10
     var pillLeadingInset: CGFloat { Self.selectionInset }
+    var pillVerticalInset: CGFloat { 0 }
 
     override func layout() {
         super.layout()
@@ -113,9 +114,10 @@ class WorkspaceRowView: NSTableRowView {
 
     private func pillRect(verticalInset: CGFloat) -> NSRect {
         let left = bounds.minX + pillLeadingInset
-        return NSRect(x: left, y: bounds.minY + verticalInset,
+        let inset = pillVerticalInset + verticalInset
+        return NSRect(x: left, y: bounds.minY + inset,
                       width: max(0, bounds.maxX - Self.selectionInset - left),
-                      height: max(0, bounds.height - 2 * verticalInset))
+                      height: max(0, bounds.height - 2 * inset))
     }
 }
 
@@ -163,6 +165,8 @@ final class WorkspaceRowFlashView: NSView {
 /// Unselected rows stay neutral in either appearance.
 @MainActor
 final class WorkspaceSessionRowView: WorkspaceRowView {
+    static let verticalPadding: CGFloat = 2
+
     var hasStateGlyph = false {
         didSet {
             needsDisplay = true
@@ -172,6 +176,7 @@ final class WorkspaceSessionRowView: WorkspaceRowView {
     }
 
     override var pillLeadingInset: CGFloat { hasStateGlyph ? 40 : Self.selectionInset }
+    override var pillVerticalInset: CGFloat { Self.verticalPadding }
 
     override func layout() {
         super.layout()

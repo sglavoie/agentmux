@@ -101,7 +101,7 @@ final class WorkspacePolishTests: XCTestCase {
         var session = F.tmux(1, project: "api", icon: "key")
         app.store.apply(snapshot: F.snapshot([session]))
         var line = try index(of: .embedded(F.runtimeID(1)))
-        XCTAssertEqual(workspace.tableView(workspace.sidebar, heightOfRow: line), 38)
+        XCTAssertEqual(workspace.tableView(workspace.sidebar, heightOfRow: line), 42)
         sidebar.fullReloads = 0
         sidebar.reloadedRows = []
         sidebar.heightChanges = []
@@ -110,23 +110,23 @@ final class WorkspacePolishTests: XCTestCase {
         XCTAssertEqual(sidebar.reloadedRows, [IndexSet(integer: line)])
         XCTAssertTrue(sidebar.heightChanges.contains(IndexSet(integer: line)))
         XCTAssertEqual(calls, [["send", F.runtimeID(1), "--look", "--json"]])
-        XCTAssertEqual(workspace.tableView(workspace.sidebar, heightOfRow: line), 54)
+        XCTAssertEqual(workspace.tableView(workspace.sidebar, heightOfRow: line), 58)
         let cell = try XCTUnwrap(workspace.tableView(workspace.sidebar, viewFor: nil, row: line) as? WorkspaceRowCellView)
         XCTAssertEqual(cell.storyLabel.stringValue, "Allow creating notes?")
         session.name = "Named session"
         app.store.apply(snapshot: F.snapshot([session]))
         line = try index(of: .embedded(F.runtimeID(1)))
-        XCTAssertEqual(workspace.tableView(workspace.sidebar, heightOfRow: line), 70)
+        XCTAssertEqual(workspace.tableView(workspace.sidebar, heightOfRow: line), 74)
         workspace.setCompactSidebar(true)
         line = try index(of: .embedded(F.runtimeID(1)))
-        XCTAssertEqual(workspace.tableView(workspace.sidebar, heightOfRow: line), 54)
+        XCTAssertEqual(workspace.tableView(workspace.sidebar, heightOfRow: line), 58)
         let compact = try XCTUnwrap(workspace.tableView(workspace.sidebar, viewFor: nil, row: line) as? WorkspaceRowCellView)
         XCTAssertTrue(compact.storyLabel.isHidden)
         workspace.setCompactSidebar(false)
         session.iconState = "bolt"
         app.store.apply(snapshot: F.snapshot([session]))
         line = try index(of: .embedded(F.runtimeID(1)))
-        XCTAssertEqual(workspace.tableView(workspace.sidebar, heightOfRow: line), 54)
+        XCTAssertEqual(workspace.tableView(workspace.sidebar, heightOfRow: line), 58)
         XCTAssertEqual(workspace.stories.text(for: .embedded(F.runtimeID(1))), "")
         XCTAssertTrue(runner.pending.isEmpty)
     }
