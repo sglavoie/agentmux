@@ -734,6 +734,16 @@ extension WorkspaceWindowController {
         // Focusing may have reloaded the list: scroll to where the line is now.
         let selected = sidebar.selectedRow
         sidebar.scrollRowToVisible(selected >= 0 ? selected : index)
+        // NSTableView can reclaim first responder after its action returns.
+        // Finish the explicit click's focus transfer once mouse tracking ends.
+        // Only return focus while the clicked place is still shown and the
+        // table still has the keyboard.
+        guard let clickedPlace = place else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.isOpen, self.place == clickedPlace,
+                  self.window.firstResponder === self.sidebar else { return }
+            self.updateContent(focus: true)
+        }
     }
 
     /// Gives the keyboard to the session list: the arrow keys then move the

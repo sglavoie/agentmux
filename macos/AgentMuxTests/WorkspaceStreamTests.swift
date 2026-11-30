@@ -56,6 +56,86 @@ final class WorkspaceStreamTests: XCTestCase {
 
     private func alive(_ pid: pid_t) -> Bool { kill(pid, 0) == 0 }
 
+    func testSessionSwitchAndSidebarClickFocusTerminalForImmediateTyping() async throws {
+        app.factory = { [unowned self] id in
+            let out = self.directory.appendingPathComponent("\(id).input").path
+            let view = self.ghostty.makeSurface(Ghostty.SurfaceConfiguration(
+                program: URL(fileURLWithPath: "/bin/sh"),
+                arguments: ["-c", #"stty raw -echo; : > "$OUT.ready"; exec cat > "$OUT""#],
+                environment: ["OUT": out]
+            ))
+            view?.delegate = self.workspace
+            return view
+        }
+        workspace.window.animationBehavior = .none
+        workspace.show()
+        app.store.apply(snapshot: F.snapshot((1...2).map { F.tmux($0, project: "fixture", icon: "bolt") }))
+        NSApp.activate(ignoringOtherApps: true)
+        workspace.window.makeKeyAndOrderFront(nil)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertTrue(workspace.window.isKeyWindow)
+
+        func assertTyping(_ n: Int, text: String, expected: String) throws {
+            let id = F.runtimeID(n)
+            let view = try XCTUnwrap(workspace.terminalView(for: id) as? Ghostty.SurfaceView)
+            XCTAssertTrue(workspace.window.firstResponder === view, "session \(n) must receive keyboard input")
+            XCTAssertTrue(view.focused, "the selected session must draw a focused caret")
+            let out = directory.appendingPathComponent("\(id).input")
+            ghosttyWait("terminal ready for input") { FileManager.default.fileExists(atPath: out.path + ".ready") }
+            workspace.window.sendEvent(try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: workspace.window.windowNumber, context: nil, characters: text,
+                charactersIgnoringModifiers: text, isARepeat: false, keyCode: 0)))
+            ghosttyWait("typing to reach session \(n)", timeout: 3) {
+                (try? String(contentsOf: out, encoding: .utf8)) == expected
+            }
+            XCTAssertTrue(workspace.window.firstResponder === view, "deferred UI updates must preserve terminal focus")
+            XCTAssertTrue(view.focused)
+        }
+
+        workspace.selectSession(at: 0)
+        try assertTyping(1, text: "a", expected: "a")
+        workspace.selectSession(at: 1)
+        try assertTyping(2, text: "b", expected: "b")
+
+        // Deliver an actual table click, including AppKit's mouse tracking.
+        // Calling focusItem directly misses focus changes made by NSTableView.
+        var expectedInput = [1: "a", 2: "b"]
+        for n in [1, 1, 2] {
+            let index = try XCTUnwrap(workspace.items.firstIndex {
+                if case let .row(row) = $0 { return row.key == .embedded(F.runtimeID(n)) }
+                return false
+            })
+            workspace.sidebar.scrollRowToVisible(index)
+            workspace.window.contentView?.layoutSubtreeIfNeeded()
+            let rect = workspace.sidebar.rect(ofRow: index)
+            let point = workspace.sidebar.convert(NSPoint(x: rect.minX + 15, y: rect.midY), to: nil)
+            let root = try XCTUnwrap(workspace.window.contentView)
+            let hit = try XCTUnwrap(root.hitTest(root.superview!.convert(point, from: nil)))
+            XCTAssertTrue(hit.isDescendant(of: workspace.sidebar))
+            func mouse(_ type: NSEvent.EventType) throws -> NSEvent {
+                try XCTUnwrap(NSEvent.mouseEvent(
+                    with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: workspace.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0))
+            }
+            NSApp.postEvent(try mouse(.leftMouseUp), atStart: true)
+            hit.mouseDown(with: try mouse(.leftMouseDown))
+            // Let the explicit focus handoff finish after native mouse tracking.
+            await Task.yield()
+            expectedInput[n, default: ""] += "c"
+            try assertTyping(n, text: "c", expected: try XCTUnwrap(expectedInput[n]))
+        }
+
+        workspace.focusSidebar()
+        workspace.window.sendEvent(try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: workspace.window.windowNumber, context: nil, characters: "\u{f700}",
+            charactersIgnoringModifiers: "\u{f700}", isARepeat: false, keyCode: 126)))
+        await Task.yield()
+        XCTAssertEqual(workspace.state.selection, .embedded(F.runtimeID(1)))
+        XCTAssertTrue(workspace.window.firstResponder === workspace.sidebar, "arrow navigation stays in the list until Return")
+    }
+
     func testWarmSessionSwitchResponsivenessWithGhostty() throws {
         app.factory = { [unowned self] id in self.terminal(id) }
         workspace.openForTesting()
