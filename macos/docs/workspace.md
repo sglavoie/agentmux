@@ -267,7 +267,8 @@ ASL answer panel work the same either way.
   never switch sessions in a list that cannot be seen.
 - **Session colors.** `WorkspaceRowView` draws neutral rows with a small
   profile-color marker on the right edge. Child terminals share that marker;
-  selection always uses the system accent. Text follows the native appearance.
+  selection always uses the system accent. Session titles and custom names share
+  a high-contrast background color with other sessions from the same project.
   The daemon's `tab_color` still supplies the profile or F6-picked color. Sidebar
   rows, inspector Waiting rows, and session peek use SF Symbols for state:
   orange for permissions and questions, blue for working states, green for completed

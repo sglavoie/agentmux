@@ -163,6 +163,7 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate, NSTableViewDa
     var sidebarGrouping: WorkspaceSidebarGrouping = .stateThenProject
     var sidebarSort: WorkspaceSidebarSort = .manual
     var sidebarWaitingOnly = false
+    var projectTitleColors = WorkspaceProjectTitleColors()
 
     var showOverviewInSidebar = false
 

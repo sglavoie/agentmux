@@ -199,7 +199,8 @@ extension WorkspaceConsistencyPolishTests {
                 let index = try XCTUnwrap(workspace.items.firstIndex { if case let .row(item) = $0 { return item.key == row.key }; return false })
                 let cell = try XCTUnwrap(workspace.sidebar.view(atColumn: 0, row: index, makeIfNecessary: true) as? WorkspaceRowCellView)
                 XCTAssertTrue(cell.titleLabel.stringValue.contains(row.qualifier))
-                XCTAssertEqual(cell.titleLabel.textColor, .labelColor)
+                XCTAssertNotNil(cell.titleLabel.chip)
+                XCTAssertEqual(cell.titleLabel.textColor, WorkspaceProjectTitleColors.foreground)
                 XCTAssertFalse(cell.detailLabel.stringValue.isEmpty)
             }
         }

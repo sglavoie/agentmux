@@ -54,8 +54,9 @@ final class WorkspacePolishTests: XCTestCase {
     func testStoryCellVisibilityAccessibilityAndUtilityReuse() {
         let cell = WorkspaceRowCellView()
         let row = WorkspaceSidebar.row(sessions[0], now: .now, glyphs: .fallback)
-        cell.show(row, muteGlyph: "")
+        cell.show(row, muteGlyph: "", projectTitleColor: .yellow)
         XCTAssertTrue(cell.storyLabel.isHidden)
+        XCTAssertEqual(cell.titleLabel.chip, .yellow)
         cell.show(row, muteGlyph: "", story: "Allow creating notes?")
         XCTAssertFalse(cell.storyLabel.isHidden)
         XCTAssertEqual(cell.storyLabel.stringValue, "Allow creating notes?")
@@ -66,10 +67,86 @@ final class WorkspacePolishTests: XCTestCase {
         cell.show(row, muteGlyph: "")
         XCTAssertTrue(cell.storyLabel.isHidden)
         XCTAssertFalse(cell.toolTip?.contains("Allow creating notes?") == true)
-        cell.show(row, muteGlyph: "", story: "Done")
+        cell.show(row, muteGlyph: "", projectTitleColor: .yellow, story: "Done")
         cell.show(WorkspaceUtilityView.dashboard)
         XCTAssertTrue(cell.storyLabel.isHidden)
         XCTAssertEqual(cell.storyLabel.stringValue, "")
+        XCTAssertNil(cell.titleLabel.chip)
+        XCTAssertEqual(cell.titleLabel.textColor, .labelColor)
+    }
+
+    func testProjectTitleColorFollowsTheSessionAcrossSidebarLayouts() throws {
+        var live = sessions + [F.tmux(5, project: "")]
+        live[0].pinned = true
+        live[1].name = "Fix authentication"
+        live[1].iconState = "key"
+        live[1].attention = true
+        app.store.apply(snapshot: F.snapshot(live))
+
+        func cell(_ id: Int) throws -> WorkspaceRowCellView {
+            let line = try index(of: .embedded(F.runtimeID(id)))
+            return try XCTUnwrap(workspace.sidebar.view(atColumn: 0, row: line, makeIfNecessary: true) as? WorkspaceRowCellView)
+        }
+
+        let api = try XCTUnwrap(cell(1).titleLabel.chip)
+        let web = try XCTUnwrap(cell(4).titleLabel.chip)
+        XCTAssertNotEqual(api, web)
+        for grouping in WorkspaceSidebarGrouping.allCases {
+            workspace.setSidebarGrouping(grouping)
+            for compact in [false, true] {
+                workspace.setCompactSidebar(compact)
+                XCTAssertEqual(try cell(1).titleLabel.chip, api)
+                let named = try cell(2)
+                XCTAssertEqual(named.nameLabel.chip, api)
+                XCTAssertNil(named.titleLabel.chip)
+                XCTAssertNil(named.detailLabel.chip)
+                XCTAssertEqual(named.nameLabel.textColor, WorkspaceProjectTitleColors.foreground)
+                XCTAssertEqual(try cell(4).titleLabel.chip, web)
+                XCTAssertNil(try cell(5).titleLabel.chip)
+            }
+        }
+        workspace.setSidebarWaitingOnly(true)
+        XCTAssertEqual(try cell(2).nameLabel.chip, api)
+    }
+
+    func testProjectTitlePaletteKeepsColorsDistinctAndReadable() throws {
+        let projects = Set((1...12).map { "project-\($0)" })
+        var colors = WorkspaceProjectTitleColors()
+        colors.update(projects: projects)
+        let backgrounds = try Dictionary(uniqueKeysWithValues: projects.map { project in
+            (project, try XCTUnwrap(colors.background(for: project)))
+        })
+        XCTAssertEqual(Set(backgrounds.values).count, projects.count)
+
+        func luminance(_ color: NSColor) -> CGFloat {
+            func linear(_ channel: CGFloat) -> CGFloat {
+                channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * linear(color.redComponent) + 0.7152 * linear(color.greenComponent)
+                + 0.0722 * linear(color.blueComponent)
+        }
+
+        for name: NSAppearance.Name in [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua] {
+            try XCTUnwrap(NSAppearance(named: name)).performAsCurrentDrawingAppearance {
+                guard let text = WorkspaceProjectTitleColors.foreground.usingColorSpace(.sRGB) else {
+                    return XCTFail("Could not resolve the title foreground in \(name)")
+                }
+                for background in backgrounds.values {
+                    guard let fill = background.usingColorSpace(.sRGB) else {
+                        XCTFail("Could not resolve the title background in \(name)")
+                        continue
+                    }
+                    let a = luminance(text)
+                    let b = luminance(fill)
+                    XCTAssertEqual(fill.alphaComponent, 1)
+                    XCTAssertGreaterThanOrEqual((max(a, b) + 0.05) / (min(a, b) + 0.05), 7, "\(name): \(fill)")
+                }
+            }
+        }
+        colors.update(projects: projects.union(["another-project"]))
+        for (project, background) in backgrounds {
+            XCTAssertEqual(colors.background(for: project), background)
+        }
     }
 
     func testMuteAndBellLeadTheTitleSoTruncationKeepsThem() {

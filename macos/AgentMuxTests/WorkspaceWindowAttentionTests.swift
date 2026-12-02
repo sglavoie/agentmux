@@ -234,10 +234,11 @@ extension WorkspaceWindowTests {
         var (rowView, cell) = try line(work)
         XCTAssertEqual(rowView.tabColor, NSColor(srgbRed: 0x1a / 255.0, green: 0x36 / 255.0, blue: 0x55 / 255.0, alpha: 1))
         XCTAssertTrue(rowView.showsTabColor)
-        XCTAssertEqual(cell.titleLabel.textColor, .labelColor, "text uses the system color on a neutral background")
+        let projectColor = try XCTUnwrap(cell.titleLabel.chip)
+        XCTAssertEqual(cell.titleLabel.textColor, WorkspaceProjectTitleColors.foreground)
         let (plainView, plainCell) = try line(personal)
         XCTAssertNil(plainView.tabColor)
-        XCTAssertEqual(plainCell.titleLabel.textColor, .labelColor)
+        XCTAssertEqual(plainCell.titleLabel.chip, projectColor, "title color belongs to the project")
         for own in [1, 2] {
             let ownView = try XCTUnwrap(workspace.sidebar.rowView(atRow: own, makeIfNecessary: true) as? WorkspaceRowView)
             XCTAssertNil(ownView.tabColor, "the Dashboard and the Overview are not a session's and take no color")
@@ -256,23 +257,23 @@ extension WorkspaceWindowTests {
         let unselected = try line(personal).0
         unselected.layoutSubtreeIfNeeded()
         XCTAssertTrue(unselected.selectionBorder.isHidden)
-        XCTAssertEqual(cell.titleLabel.textColor, .labelColor)
+        XCTAssertEqual(cell.titleLabel.chip, projectColor)
         workspace.select(.embedded(F.runtimeID(2)))
         (rowView, cell) = try line(work)
         XCTAssertTrue(rowView.showsTabColor)
-        XCTAssertEqual(cell.titleLabel.textColor, .labelColor)
+        XCTAssertEqual(cell.titleLabel.chip, projectColor)
 
         // Another pick repaints the line; a pick taken back leaves none.
         colored[0].tabColor = "#c8c848"
         app.store.apply(snapshot: F.snapshot(colored))
         (rowView, cell) = try line(work)
         XCTAssertEqual(rowView.tabColor, NSColor(srgbRed: 0xc8 / 255.0, green: 0xc8 / 255.0, blue: 0x48 / 255.0, alpha: 1))
-        XCTAssertEqual(cell.titleLabel.textColor, .labelColor)
+        XCTAssertEqual(cell.titleLabel.chip, projectColor)
         colored[0].tabColor = ""
         app.store.apply(snapshot: F.snapshot(colored))
         (rowView, cell) = try line(work)
         XCTAssertNil(rowView.tabColor)
-        XCTAssertEqual(cell.titleLabel.textColor, .labelColor)
+        XCTAssertEqual(cell.titleLabel.chip, projectColor)
     }
 
     func testASessionShowsItsHarnessIconAheadOfItsProfile() throws {
@@ -310,30 +311,35 @@ extension WorkspaceWindowTests {
         XCTAssertEqual(cell.nameLabel.stringValue, "billing fix")
         XCTAssertEqual(cell.titleLabel.stringValue, "api · claude · work", "project and agent stay on the secondary line")
         XCTAssertTrue(cell.nameLabel.font?.fontDescriptor.symbolicTraits.contains(.bold) == true)
-        XCTAssertEqual(cell.nameLabel.textColor, .labelColor, "name follows the current appearance")
+        let projectColor = try XCTUnwrap(cell.nameLabel.chip)
+        XCTAssertEqual(cell.nameLabel.textColor, WorkspaceProjectTitleColors.foreground)
+        XCTAssertNil(cell.titleLabel.chip)
         let nameBounds = cell.convert(cell.nameLabel.bounds, from: cell.nameLabel)
         let profileBounds = cell.convert(cell.titleLabel.bounds, from: cell.titleLabel)
         XCTAssertGreaterThanOrEqual(nameBounds.minY, profileBounds.maxY, "the name is the first line")
         XCTAssertGreaterThan(workspace.sidebar.rect(ofRow: work).height, workspace.sidebar.rect(ofRow: personal).height,
                              "the named line is taller by its first line")
 
-        // A session with no name looks as it did.
+        // Without a name, the profile is the primary heading.
         let plain = try line(personal)
         XCTAssertTrue(plain.nameLabel.isHidden)
         XCTAssertEqual(plain.titleLabel.stringValue, "personal")
-        XCTAssertEqual(workspace.sidebar.rect(ofRow: personal).height, 38)
+        XCTAssertEqual(plain.titleLabel.chip, projectColor)
+        let plainHeight = workspace.sidebar.rect(ofRow: personal).height
 
         // Selected, the line is on the list's own selection.
         workspace.select(.embedded(F.runtimeID(1)))
         cell = try line(work)
-        XCTAssertEqual(cell.nameLabel.textColor, .labelColor)
+        XCTAssertEqual(cell.nameLabel.chip, projectColor)
+        XCTAssertEqual(cell.nameLabel.textColor, WorkspaceProjectTitleColors.foreground)
 
         // The name taken back leaves the line as it was.
         named[0].name = ""
         app.store.apply(snapshot: F.snapshot(named))
         cell = try line(work)
         XCTAssertTrue(cell.nameLabel.isHidden)
-        XCTAssertEqual(workspace.sidebar.rect(ofRow: work).height, 38)
+        XCTAssertEqual(cell.titleLabel.chip, projectColor)
+        XCTAssertEqual(workspace.sidebar.rect(ofRow: work).height, plainHeight)
     }
 
     func testNamingASessionFromItsMenuAndFromTheKeyboard() throws {

@@ -53,6 +53,8 @@ struct WorkspaceRow: Equatable {
     var harness = ""
     /// The configured profile, before the display label's harness fallback.
     var profile = ""
+    /// Sessions without a project use their runtime location as the display name.
+    var hasProject = true
     /// Whether the session is pinned (the ★ in its title). Every layout lists
     /// pins first. State-first can promote attention from a collapsed Pinned group.
     var pinned = false

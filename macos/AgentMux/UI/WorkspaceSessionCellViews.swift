@@ -18,6 +18,7 @@ final class WorkspaceRowCellView: NSTableCellView {
     let titleReviewIcon = NSImageView()
     private let nameHeading = NSStackView()
     private let titleHeading = NSStackView()
+    private var projectTitleColor: NSColor?
     let detailLabel = WorkspaceSidebarLabel(labelWithString: "")
     let storyLabel = WorkspaceSidebarLabel(labelWithString: "")
     let closeButton = NSButton(title: "", target: nil, action: nil)
@@ -287,6 +288,8 @@ final class WorkspaceRowCellView: NSTableCellView {
         storyLabel.stringValue = ""
         storyLabel.isHidden = true
         stateImage.show("")
+        projectTitleColor = nil
+        syncHeadingColors()
         setStateGlyphOutsidePill(false)
         showCompactTerminals([], selectedID: nil)
         showFocusHint(nil)
@@ -316,16 +319,24 @@ final class WorkspaceRowCellView: NSTableCellView {
     /// detail, key, and × there are the label color, a little muted.
     /// `chip` puts the text on that color, the detail and key dark gray.
     func setTabText(_ color: NSColor?, selected: Bool = false, chip: NSColor? = nil) {
-        [glyphLabel, nameLabel, titleLabel, detailLabel, storyLabel, keyLabel].forEach { $0.chip = chip }
-        nameLabel.textColor = color ?? .labelColor
+        [glyphLabel, detailLabel, storyLabel, keyLabel].forEach { $0.chip = chip }
+        syncHeadingColors(color, chip: chip)
         glyphLabel.textColor = color ?? .labelColor
-        titleLabel.textColor = color ?? .labelColor
         let muted = color?.withAlphaComponent(0.8) ?? (chip != nil ? Self.highlightedDetailColor : nil)
             ?? (selected ? Self.selectedDetailColor : nil)
         detailLabel.textColor = muted ?? .secondaryLabelColor
         storyLabel.textColor = muted ?? .secondaryLabelColor
         closeButton.contentTintColor = muted ?? .tertiaryLabelColor
         keyLabel.textColor = muted ?? .secondaryLabelColor
+    }
+
+    private func syncHeadingColors(_ color: NSColor? = nil, chip: NSColor? = nil) {
+        let heading = nameLabel.isHidden ? titleLabel : nameLabel
+        for label in [nameLabel, titleLabel] {
+            let background = label === heading ? projectTitleColor : nil
+            label.chip = background ?? chip
+            label.textColor = background == nil ? color ?? .labelColor : WorkspaceProjectTitleColors.foreground
+        }
     }
 
     required init?(coder: NSCoder) {
@@ -350,6 +361,8 @@ final class WorkspaceRowCellView: NSTableCellView {
         showUtilityGlyph(view.glyph)
         titleLabel.stringValue = bell ? "\(view.displayName) \(Self.bellGlyph)" : view.displayName
         titleLabel.font = WorkspaceNavigationButton.titleFont
+        projectTitleColor = nil
+        syncHeadingColors()
         let detail = view.detail(session: session, program: program)
         let program = program.flatMap { $0.isEmpty ? nil : $0 }
         let progressText = progress.map(Self.progressText)
@@ -373,7 +386,8 @@ final class WorkspaceRowCellView: NSTableCellView {
     /// `away` says the line is listed under Pinned or Needs attention rather
     /// than its project; nil reads it from the row, as where it would be listed.
     func show(_ row: WorkspaceRow, muteGlyph: String, closing: Bool = false, sessionKey: String? = nil, bell: Bool = false,
-              away: Bool? = nil, projectFirstLine: Bool = false, story: String = "", now: Date = Date()) {
+              away: Bool? = nil, projectFirstLine: Bool = false, projectTitleColor: NSColor? = nil,
+              story: String = "", now: Date = Date()) {
         nameLabel.lineBreakMode = row.qualifier.isEmpty ? .byTruncatingTail : .byTruncatingMiddle
         titleLabel.lineBreakMode = row.qualifier.isEmpty ? .byTruncatingTail : .byTruncatingMiddle
         nameLabel.stringValue = row.namedLabel
@@ -393,6 +407,8 @@ final class WorkspaceRowCellView: NSTableCellView {
         let marks = [row.pinned ? "★" : "", bell ? Self.bellGlyph : "", row.muted ? muteGlyph : "", row.harnessIcon]
         titleLabel.stringValue = (marks.filter { !$0.isEmpty } + [place]).joined(separator: " ")
         titleLabel.font = .systemFont(ofSize: 13, weight: row.name.isEmpty ? .semibold : .regular)
+        self.projectTitleColor = projectTitleColor
+        syncHeadingColors()
         detailLabel.stringValue = closing ? Self.closingDetail : row.sidebarDetail(now: now)
         storyLabel.stringValue = story
         storyLabel.isHidden = story.isEmpty
@@ -433,6 +449,53 @@ final class WorkspaceRowCellView: NSTableCellView {
         if let sessionKey { spoken.append("Command \(sessionKey)") }
         if !story.isEmpty { spoken.append(story) }
         return spoken.joined(separator: ", ")
+    }
+}
+
+/// Projects keep their palette slot while live, even when sidebar filters hide them.
+struct WorkspaceProjectTitleColors {
+    private var slots: [String: Int] = [:]
+
+    mutating func update(projects: Set<String>) {
+        slots = slots.filter { projects.contains($0.key) }
+        let newProjects = projects.subtracting(slots.keys)
+        guard !newProjects.isEmpty else { return }
+        let count = Self.palette.count
+        var uses = Array(repeating: 0, count: count)
+        for slot in slots.values { uses[slot] += 1 }
+        for project in newProjects.sorted() {
+            // A stable hash gives each project a preferred hue. Prefer unused
+            // hues, then spread repeats evenly if the sidebar exceeds the palette.
+            let hash = project.precomposedStringWithCanonicalMapping.utf8.reduce(UInt64(0xcbf29ce484222325)) { hash, byte in
+                (hash ^ UInt64(byte)) &* 0x100000001b3
+            }
+            let preferred = Int(hash % UInt64(count))
+            let slot = (0..<count).map { (preferred + $0) % count }.min { uses[$0] < uses[$1] } ?? preferred
+            slots[project] = slot
+            uses[slot] += 1
+        }
+    }
+
+    func background(for project: String) -> NSColor? {
+        slots[project].map { Self.palette[$0] }
+    }
+
+    static let foreground = NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .white : .black
+    }
+
+    private static let palette: [NSColor] = [
+        (0xf5c9cd, 0x592a32), (0xf8d2ad, 0x58371e), (0xf4e19f, 0x514515),
+        (0xdbe9a9, 0x3b491d), (0xc0e9b8, 0x234b28), (0xafe6d2, 0x17483e),
+        (0xb6e7ed, 0x1d4651), (0xc2dcf9, 0x263e5d), (0xd3d4fa, 0x363662),
+        (0xe4cff6, 0x48335d), (0xf3ccee, 0x552d52), (0xf1ccdb, 0x592c43),
+    ].map { (light: UInt32, dark: UInt32) in
+        NSColor(name: nil) { appearance in
+            let rgb = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+            return NSColor(srgbRed: CGFloat((rgb >> 16) & 0xff) / 255,
+                           green: CGFloat((rgb >> 8) & 0xff) / 255,
+                           blue: CGFloat(rgb & 0xff) / 255, alpha: 1)
+        }
     }
 }
 

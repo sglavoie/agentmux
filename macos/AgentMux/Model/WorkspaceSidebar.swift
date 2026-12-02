@@ -239,6 +239,7 @@ enum WorkspaceSidebar {
             harnessIcon: session.harnessIcon,
             harness: session.harness,
             profile: session.profile,
+            hasProject: !session.project.isEmpty,
             pinned: session.pinned,
             needsAttention: session.needsAttention,
             conversation: session.conversation.flatMap { $0.isUsable ? $0 : nil },
