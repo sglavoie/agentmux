@@ -31,6 +31,26 @@ func agentShell(t *testing.T, script string) {
 	t.Setenv("SHELL", shell)
 }
 
+// Make the fingerprint probe lose the race to the agent's exit on every run.
+func fingerprintAfterPaneExit(t *testing.T, f *tmuxtest.Fixture) {
+	t.Helper()
+	previous := processStartToken
+	processStartToken = func(int) (string, error) {
+		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+			panes, err := f.Backend.Discover()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(panes) == 1 && panes[0].Exit != nil {
+				return "", errors.New("process exited before its start time could be read")
+			}
+		}
+		t.Fatal("tmux did not report the agent's exit")
+		return "", nil
+	}
+	t.Cleanup(func() { processStartToken = previous })
+}
+
 // A harness that refuses to start (here: the message Claude Code prints when
 // its working directory is gone) exits before the launch settles. The launch
 // fails with what it printed, leaves no session behind, ends its runtime
@@ -41,6 +61,7 @@ func TestLaunchOnTmuxReportsAnAgentThatExitsAtLaunch(t *testing.T) {
 	journal := journalingConfig(t, cfg)
 	withLaunchSettle(t, 3*time.Second)
 	agentShell(t, `echo "The current directory no longer exists (it was deleted or moved)."; exit 1`)
+	fingerprintAfterPaneExit(t, f)
 
 	_, err := LaunchOn(tmuxRuntime(f), project, cfg.Accounts[0], cfg)
 	if !errors.Is(err, ErrAgentExitedAtLaunch) {
@@ -80,13 +101,15 @@ func TestLaunchOnTmuxCleanExitAtLaunchIsNotAFailure(t *testing.T) {
 	cfg, project := tmuxTestConfig(t)
 	withLaunchSettle(t, time.Second)
 	agentShell(t, `echo done; exit 0`)
+	fingerprintAfterPaneExit(t, f)
 
 	result, err := LaunchOn(tmuxRuntime(f), project, cfg.Accounts[0], cfg)
 	if err != nil {
 		t.Fatalf("launch: %v", err)
 	}
-	if result.RuntimeSessionID == "" {
-		t.Fatalf("result = %+v, want a registered runtime session", result)
+	record, err := f.Load(t).Get(result.RuntimeSessionID)
+	if err != nil || record.State != runtimesession.StateEnded || record.Process != nil {
+		t.Fatalf("record = %+v, %v; want an ended registration without a process fingerprint", record, err)
 	}
 }
 

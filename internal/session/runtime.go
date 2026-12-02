@@ -7,7 +7,6 @@ import (
 	"maps"
 	"os"
 	"os/exec"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -207,11 +206,15 @@ func launchTmux(rt Runtime, sess config.Session, acc config.Account, cfg *config
 	if err != nil || result.Deduplicated {
 		return result, err
 	}
-	// Watched outside the launch lock, so a launch that settles does not
-	// hold up the next one for the whole window.
-	if exit, output := watchLaunchStart(rt.Tmux, launched.Pane); exit != nil {
+	exit := launched.earlyExit
+	if exit == nil {
+		// Watch outside the launch lock so the settle window does not hold up the next launch.
+		exit = launched.watchExit(rt.Tmux, launchSettle)
+	}
+	if launchExitFailed(exit) {
+		output, _ := rt.Tmux.Capture(launched.Pane, backend.ExtentAll)
 		recordHarnessLaunch(cfg, sess, acc, launched.invocation, "error", launchReasonExitedAtLaunch, launched.nativeReport)
-		failure := exitedAtLaunchError(formattedTitle, *exit, output)
+		failure := exitedAtLaunchError(formattedTitle, *exit, lastOutputLines(output, exitedAtLaunchOutputLines))
 		var cleanup []error
 		if closeErr := rt.Tmux.Close(launched.Group); closeErr != nil && !errors.Is(closeErr, tmux.ErrServerNotRunning) {
 			cleanup = append(cleanup, fmt.Errorf("closing the exited session %s: %w", launched.id, closeErr))
@@ -257,37 +260,36 @@ func defaultLaunchSettle() time.Duration {
 // exited-at-launch error quotes.
 const exitedAtLaunchOutputLines = 8
 
-// watchLaunchStart watches pane until it has run for launchSettle and
-// reports its exit when the agent failed before that: a non-zero status or a
-// signal. A clean exit (a print-mode run that finished) is not a failure, and
-// a pane the backend cannot read or no longer lists ends the watch without
-// one, since a launch is never failed on a guess.
-func watchLaunchStart(term backend.TargetLauncher, pane backend.Ref) (*backend.Exit, string) {
-	if term == nil || pane.ID == "" {
-		return nil, ""
-	}
-	deadline := time.Now().Add(launchSettle)
+// When the child has disappeared from the process table, give tmux a moment
+// to publish its wait status before treating the fingerprint error as a failure.
+const launchExitProbeWindow = 250 * time.Millisecond
+
+// watchExit returns the launched pane's exit, if tmux confirms one. A missing
+// or unreadable pane is not evidence of how the process ended.
+func (l tmuxLaunch) watchExit(term backend.TargetLauncher, window time.Duration) *backend.Exit {
+	deadline := time.Now().Add(window)
 	for {
 		panes, err := term.Discover()
 		if err != nil {
-			return nil, ""
+			return nil
 		}
-		i := slices.IndexFunc(panes, func(p backend.Pane) bool { return p.Ref.ID == pane.ID })
-		if i < 0 {
-			return nil, ""
+		pane, ok := backend.FindPane(panes, l.Pane)
+		if !ok || pane.Group != l.Group || pane.Vars[RuntimeSessionVar] != string(l.id) {
+			return nil
 		}
-		if exit := panes[i].Exit; exit != nil {
-			if exit.Status == 0 && exit.Signal == "" {
-				return nil, ""
-			}
-			output, _ := term.Capture(pane, backend.ExtentAll)
-			return exit, lastOutputLines(output, exitedAtLaunchOutputLines)
+		if pane.Exit != nil {
+			return pane.Exit
 		}
-		if !time.Now().Before(deadline) {
-			return nil, ""
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return nil
 		}
-		time.Sleep(launchSettlePoll)
+		time.Sleep(min(launchSettlePoll, remaining))
 	}
+}
+
+func launchExitFailed(exit *backend.Exit) bool {
+	return exit != nil && (exit.Status != 0 || exit.Signal != "")
 }
 
 // lastOutputLines keeps the last n non-blank lines of a captured pane,
@@ -330,6 +332,7 @@ type tmuxLaunch struct {
 	id           runtimesession.ID
 	invocation   harness.Invocation
 	nativeReport diagnostics.NativeReport
+	earlyExit    *backend.Exit
 }
 
 func startTmux(rt Runtime, store *runtimesession.Store, sess config.Session, acc config.Account, cfg *config.Config, formattedTitle string, invocation harness.Invocation, lin lineage, active map[string]struct{}) (tmuxLaunch, error) {
@@ -395,10 +398,19 @@ func startTmux(rt Runtime, store *runtimesession.Store, sess config.Session, acc
 		}
 		return tmuxLaunch{}, errors.Join(failure, end())
 	}
-	committed := func() error {
+	launch := tmuxLaunch{Launched: launched, id: id, invocation: invocation, nativeReport: nativeReport}
+	registrationErr := func() error {
 		process, err := ProcessFingerprint(launched.PID)
 		if err != nil {
-			return err
+			launch.earlyExit = launch.watchExit(rt.Tmux, launchExitProbeWindow)
+			switch {
+			case launch.earlyExit == nil:
+				return err
+			case launchExitFailed(launch.earlyExit):
+				return nil // launchTmux captures the exit and cleans up as usual.
+			default:
+				return end() // A completed command needs no live process registration.
+			}
 		}
 		return store.Update(func(registry *runtimesession.Registry) error {
 			_, err := registry.Commit(id,
@@ -406,11 +418,14 @@ func startTmux(rt Runtime, store *runtimesession.Store, sess config.Session, acc
 			return err
 		})
 	}()
-	if committed != nil {
-		// An agent the registry does not know about could be launched again
-		// by the next attempt, so a launch that cannot be committed is undone.
+	if registrationErr != nil {
 		recordHarnessLaunch(cfg, sess, acc, invocation, "error", launchReasonCommitFailed, nativeReport)
-		failure := fmt.Errorf("launching session %q: committing runtime session %s: %w", formattedTitle, id, committed)
+		if launch.earlyExit != nil {
+			return launch, fmt.Errorf("launching session %q: ending runtime session %s: %w", formattedTitle, id, registrationErr)
+		}
+		// An agent the registry does not know about could be launched again
+		// by the next attempt, so a live launch that cannot be committed is undone.
+		failure := fmt.Errorf("launching session %q: committing runtime session %s: %w", formattedTitle, id, registrationErr)
 		if closeErr := rt.Tmux.Close(launched.Group); closeErr != nil {
 			// The agent may still be running, so its record stays pending:
 			// ending it would leave a running agent the registry calls
@@ -423,7 +438,7 @@ func startTmux(rt Runtime, store *runtimesession.Store, sess config.Session, acc
 		return tmuxLaunch{}, errors.Join(failure, end())
 	}
 	// Success is recorded by launchTmux once the agent has settled.
-	return tmuxLaunch{Launched: launched, id: id, invocation: invocation, nativeReport: nativeReport}, nil
+	return launch, nil
 }
 
 // Journal reasons for a launch that failed. A reason is a word from a fixed
