@@ -84,6 +84,47 @@ final class WorkspaceInspectorTests: XCTestCase {
         }
     }
 
+    func testInspectorTitlesMatchTheSessionListProjectColors() throws {
+        var live = sessions + [F.tmux(5, project: "", icon: "question", attention: true)]
+        live[1].name = "Fix authentication"
+        app.store.apply(snapshot: F.snapshot(live))
+        workspace.setInspectorCollapsed(false)
+
+        func sessionTitle(_ key: AttentionCycler.Key) throws -> WorkspaceSidebarLabel {
+            let index = try XCTUnwrap(workspace.items.firstIndex {
+                if case let .row(row) = $0 { return row.key == key }
+                return false
+            })
+            let cell = try XCTUnwrap(workspace.sidebar.view(atColumn: 0, row: index, makeIfNecessary: true) as? WorkspaceRowCellView)
+            return cell.nameLabel.isHidden ? cell.titleLabel : cell.nameLabel
+        }
+
+        let api = try XCTUnwrap(sessionTitle(.embedded(F.runtimeID(2))).chip)
+        let web = try XCTUnwrap(sessionTitle(.embedded(F.runtimeID(4))).chip)
+        XCTAssertNotEqual(api, web)
+        let cards = workspace.inspector.lines.compactMap { $0 as? WorkspaceWaitingRowView }
+        XCTAssertEqual(cards.count, 3)
+        for card in cards {
+            let leftTitle = try sessionTitle(card.row.key)
+            XCTAssertEqual(card.titleLabel.chip, leftTitle.chip)
+            XCTAssertEqual(card.titleLabel.textColor, leftTitle.textColor)
+        }
+
+        workspace.setInspectorTab(.session)
+        for id in [2, 4, 5, 2] {
+            let key = AttentionCycler.Key.embedded(F.runtimeID(id))
+            workspace.select(key)
+            let line = try XCTUnwrap(workspace.inspector.lines.first)
+            let title = try XCTUnwrap(line.subviews.first as? WorkspaceSidebarLabel)
+            let leftTitle = try sessionTitle(key)
+            XCTAssertEqual(title.chip, leftTitle.chip)
+            XCTAssertEqual(title.textColor, leftTitle.textColor)
+            workspace.window.contentView?.layoutSubtreeIfNeeded()
+            XCTAssertGreaterThan(title.frame.width, 0)
+            XCTAssertLessThan(title.frame.width, line.bounds.width, "short titles should have a snug background")
+        }
+    }
+
     private func loadGroupedSessions() {
         app.workspaceProjects = [
             ProjectEntry(profile: "work", title: "api", groups: ["work"]),

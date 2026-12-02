@@ -202,6 +202,10 @@ extension WorkspaceConsistencyPolishTests {
                 XCTAssertNotNil(cell.titleLabel.chip)
                 XCTAssertEqual(cell.titleLabel.textColor, WorkspaceProjectTitleColors.foreground)
                 XCTAssertFalse(cell.detailLabel.stringValue.isEmpty)
+                if let card = workspace.inspector.lines.compactMap({ $0 as? WorkspaceWaitingRowView }).first(where: { $0.row.key == row.key }) {
+                    XCTAssertEqual(card.titleLabel.chip, cell.titleLabel.chip)
+                    XCTAssertEqual(card.titleLabel.textColor, cell.titleLabel.textColor)
+                }
             }
         }
     }

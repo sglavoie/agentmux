@@ -58,6 +58,7 @@ extension WorkspaceWindowController {
             waitingGroup: selectedGroup,
             showsAllWaitingGroups: showsAllWaitingGroups,
             inspection: shown.map { WorkspaceInspector.inspection($0, now: now(), glyphs: glyphs, displayName: shownSessionRow?.displayName) },
+            projectTitleColors: projectTitleColors,
             sourceConversation: shownSessionRow.flatMap { delegate?.workspaceHandoffSource($0) },
             current: state.current,
             feedNotice: WorkspaceSidebar.feedNotice(store.feed)

@@ -333,9 +333,8 @@ final class WorkspaceRowCellView: NSTableCellView {
     private func syncHeadingColors(_ color: NSColor? = nil, chip: NSColor? = nil) {
         let heading = nameLabel.isHidden ? titleLabel : nameLabel
         for label in [nameLabel, titleLabel] {
-            let background = label === heading ? projectTitleColor : nil
-            label.chip = background ?? chip
-            label.textColor = background == nil ? color ?? .labelColor : WorkspaceProjectTitleColors.foreground
+            label.setProjectBackground(label === heading ? projectTitleColor : nil,
+                                       defaultTextColor: color ?? .labelColor, defaultChip: chip)
         }
     }
 
@@ -453,7 +452,7 @@ final class WorkspaceRowCellView: NSTableCellView {
 }
 
 /// Projects keep their palette slot while live, even when sidebar filters hide them.
-struct WorkspaceProjectTitleColors {
+struct WorkspaceProjectTitleColors: Equatable {
     private var slots: [String: Int] = [:]
 
     mutating func update(projects: Set<String>) {
@@ -476,8 +475,8 @@ struct WorkspaceProjectTitleColors {
         }
     }
 
-    func background(for project: String) -> NSColor? {
-        slots[project].map { Self.palette[$0] }
+    func background(for project: String?) -> NSColor? {
+        project.flatMap { slots[$0] }.map { Self.palette[$0] }
     }
 
     static let foreground = NSColor(name: nil) { appearance in
@@ -618,9 +617,7 @@ final class WorkspaceCompactTerminalButton: NSView {
     override func menu(for event: NSEvent) -> NSMenu? { onMenu?() }
 }
 
-/// A sidebar label that can sit on a chip of color, as if highlighted. The
-/// chip is drawn only behind text, and the label opts out of vibrancy while
-/// it is shown: blended into the list, a light chip draws as black.
+/// A sidebar label with an optional background that opts out of vibrancy.
 @MainActor
 final class WorkspaceSidebarLabel: NSTextField {
     var chip: NSColor? {
@@ -628,6 +625,11 @@ final class WorkspaceSidebarLabel: NSTextField {
     }
 
     override var allowsVibrancy: Bool { chip == nil && super.allowsVibrancy }
+
+    func setProjectBackground(_ background: NSColor?, defaultTextColor: NSColor = .labelColor, defaultChip: NSColor? = nil) {
+        chip = background ?? defaultChip
+        textColor = background == nil ? defaultTextColor : WorkspaceProjectTitleColors.foreground
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         if let chip, !stringValue.isEmpty {

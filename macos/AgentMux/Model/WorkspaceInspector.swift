@@ -44,6 +44,7 @@ struct WorkspaceWaitingRow: Equatable {
     var contextVersion = ""
     /// The session/profile color used by the workspace session list.
     var tabColor: WorkspaceTabColor?
+    var project: String?
 
     /// Unlike the relative age label, this identity changes only when the
     /// waiting item changes. It prevents late context from a previous prompt.
@@ -73,6 +74,7 @@ struct WorkspaceInspection: Equatable {
     /// Whether the workspace embeds the session.
     let embedded: Bool
     let muted: Bool
+    var project: String?
 }
 
 /// What a button of the right sidebar asks for the session the pane is on:
@@ -176,7 +178,8 @@ enum WorkspaceInspector {
                 // changedAt tracks presentation; reason distinguishes prompt
                 // kinds that share an icon (for example two Codex approvals).
                 contextVersion: "\(session.iconState):\(session.reason):\(runs[row.key]?.latestQuestionID ?? ""):\(runs[row.key]?.unanswered ?? 0)",
-                tabColor: row.tabColor
+                tabColor: row.tabColor,
+                project: row.projectIdentity
             )
         }
     }
@@ -247,7 +250,8 @@ enum WorkspaceInspector {
             glyph: row.glyph,
             sections: sections,
             embedded: row.embeddedRuntimeSessionID != nil,
-            muted: session.muted
+            muted: session.muted,
+            project: row.projectIdentity
         )
     }
 

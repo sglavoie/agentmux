@@ -42,7 +42,7 @@ final class WorkspaceWaitingRowView: NSBox {
     /// Nil on a row with nothing to answer from here.
     private(set) var answerButton: NSButton?
     let stateImage = WorkspaceStateImageView()
-    let titleLabel = NSTextField(labelWithString: "")
+    let titleLabel = WorkspaceSidebarLabel(labelWithString: "")
     let detailLabel = NSTextField(labelWithString: "")
     /// Whether the pointer is over the line, and whether it is held down on
     /// it: each draws the line darker, as a button's would be.

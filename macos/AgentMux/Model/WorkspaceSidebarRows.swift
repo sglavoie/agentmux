@@ -55,6 +55,7 @@ struct WorkspaceRow: Equatable {
     var profile = ""
     /// Sessions without a project use their runtime location as the display name.
     var hasProject = true
+    var projectIdentity: String? { hasProject ? project : nil }
     /// Whether the session is pinned (the ★ in its title). Every layout lists
     /// pins first. State-first can promote attention from a collapsed Pinned group.
     var pinned = false

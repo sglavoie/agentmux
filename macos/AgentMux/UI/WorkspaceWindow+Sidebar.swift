@@ -47,7 +47,7 @@ extension WorkspaceWindowController {
 
     func reloadSidebar(force: Bool = false, allowReorder: Bool = false) {
         refreshGroupFilter()
-        projectTitleColors.update(projects: Set(state.rows.lazy.filter(\.hasProject).map(\.project)))
+        projectTitleColors.update(projects: Set(state.rows.lazy.compactMap(\.projectIdentity)))
         let scoped = scopedSidebar
         // A session's terminals follow its row and are closed with it by refresh.
         let listed = state.embeddedRuntimeSessionIDs
@@ -534,7 +534,7 @@ extension WorkspaceWindowController {
             cell.show(row, muteGlyph: glyphs.mute, closing: row.embeddedRuntimeSessionID.map { closing[$0] != nil } ?? false,
                       sessionKey: sessionKey(of: row.key), bell: row.embeddedRuntimeSessionID.map(ringingSessions.contains) ?? false,
                       away: Item.isAway(at: line, in: items), projectFirstLine: sidebarGrouping == .compact,
-                      projectTitleColor: row.hasProject ? projectTitleColors.background(for: row.project) : nil,
+                      projectTitleColor: projectTitleColors.background(for: row.projectIdentity),
                       story: compactSidebar ? "" : stories.text(for: row.key), now: now())
             if compactSidebar {
                 configureCompactTabs(in: cell, for: row)

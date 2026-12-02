@@ -11,6 +11,7 @@ extension WorkspaceInspectorView {
         var showsAllWaitingGroups = false
         /// Nil when the pane is on no session.
         var inspection: WorkspaceInspection?
+        var projectTitleColors = WorkspaceProjectTitleColors()
         var sourceConversation: ConversationIdentity?
         /// False while the rows are held from the last live snapshot.
         var current = true
@@ -57,11 +58,20 @@ extension WorkspaceInspectorView {
         case let .note(text):
             return Self.note(text)
         case let .title(text, toolTip):
-            let title = NSTextField(labelWithString: text)
+            let title = WorkspaceSidebarLabel(labelWithString: text)
             title.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
             title.lineBreakMode = .byTruncatingTail
-            title.toolTip = toolTip
-            return title
+            title.translatesAutoresizingMaskIntoConstraints = false
+            let line = NSView()
+            line.addSubview(title)
+            NSLayoutConstraint.activate([
+                title.topAnchor.constraint(equalTo: line.topAnchor),
+                title.leadingAnchor.constraint(equalTo: line.leadingAnchor),
+                title.trailingAnchor.constraint(lessThanOrEqualTo: line.trailingAnchor),
+                title.bottomAnchor.constraint(equalTo: line.bottomAnchor),
+            ])
+            updateSessionTitle(title, text: text, toolTip: toolTip)
+            return line
         case let .heading(text):
             return Self.heading(text)
         case let .field(field):
@@ -70,6 +80,7 @@ extension WorkspaceInspectorView {
             return view
         case let .waiting(row):
             let view = WorkspaceWaitingRowView(row)
+            view.titleLabel.setProjectBackground(model.projectTitleColors.background(for: row.project))
             view.onPress = { [weak self, weak view] in
                 if let key = view?.row.key { self?.onWaiting?(key) }
             }
@@ -96,19 +107,30 @@ extension WorkspaceInspectorView {
         case let .note(text):
             (view as? NSTextField)?.stringValue = text
         case let .title(text, toolTip):
-            (view as? NSTextField)?.stringValue = text
-            view.toolTip = toolTip
+            if let title = view.subviews.first as? WorkspaceSidebarLabel {
+                updateSessionTitle(title, text: text, toolTip: toolTip)
+            }
         case .heading:
             break
         case let .field(field):
             (view as? WorkspaceInspectorFieldView)?.update(field)
         case let .waiting(row):
-            (view as? WorkspaceWaitingRowView)?.update(row)
+            guard let card = view as? WorkspaceWaitingRowView else { return }
+            // A card held under the pointer can outlast its project's last live session.
+            let previous = card.row.project == row.project ? card.titleLabel.chip : nil
+            card.update(row)
+            card.titleLabel.setProjectBackground(model.projectTitleColors.background(for: row.project) ?? previous)
         case let .actions(muted, embedded):
             for (button, action) in zip(actionButtons, WorkspaceInspectorAction.allCases) {
                 Self.configure(button, action, muted: muted, embedded: embedded)
             }
         }
+    }
+
+    private func updateSessionTitle(_ title: WorkspaceSidebarLabel, text: String, toolTip: String) {
+        title.stringValue = text
+        title.toolTip = toolTip
+        title.setProjectBackground(model.projectTitleColors.background(for: model.inspection?.project))
     }
 
     private static func note(_ text: String) -> NSTextField {
