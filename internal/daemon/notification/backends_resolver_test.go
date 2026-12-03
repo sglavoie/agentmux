@@ -96,7 +96,7 @@ func TestResolveAlerterDisabledSkipsDiscovery(t *testing.T) {
 		},
 	}
 	cfg := &config.NotificationConfig{
-		StopFailure: &disabled, StaleActive: &disabled, HookSilence: &disabled,
+		StopFailure: &disabled, StaleActive: &disabled, HookSilence: &disabled, Collision: &disabled,
 	}
 
 	got := resolveAlerter(cfg, resolver)

@@ -297,6 +297,10 @@ type Handler struct {
 	// purpose is to stay off it.
 	gitStateRefreshing atomic.Bool
 
+	// collisionWindow is how long a change keeps a file on the collision
+	// radar; zero means defaultCollisionWindow. Set once at startup.
+	collisionWindow time.Duration
+
 	// stopConfirmDelay, stopConfirmTimeout and stopConfirmEnabled configure the
 	// confirmed-idle gate a native stop passes through before it paints the
 	// terminal icon: the quiet period a held stop must observe, the hard

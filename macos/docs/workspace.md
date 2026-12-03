@@ -129,6 +129,11 @@ ASL answer panel work the same either way.
   stops it; the independent 30-second age refresh remains.
   For other states, a harness icon replaces the harness word in the detail;
   clearing the icon restores it.
+  Any row whose session shares a changed file with another live session
+  (`CompanionSession.collisions`, the collision radar) ends its detail with
+  `⚠ 1 shared file` or `⚠ N shared files`; its tooltip adds one
+  `⚠ …/dir/file · also <peer>` line per file, and the Session inspector shows a
+  **Collisions** section whose fields copy the full path.
   Full project, harness, profile, state, branch (including dirty status), and age
   metadata remain in the tooltip. Sidebar zoom scales this hierarchy together.
   A project's line counts its sessions that wait on you. Sessions needing attention temporarily move into **Needs attention**,

@@ -94,6 +94,10 @@ type WindowStateSnapshot struct {
 	// moved while git was running, not a display fact.
 	Branch string `json:"branch,omitempty"`
 	Dirty  bool   `json:"dirty,omitempty"`
+	// Collisions lists the files this window's agent changed that another
+	// live session's agent also changed within the collision window. Absent
+	// for a window with none, preserving the former response shape.
+	Collisions []EditCollision `json:"collisions,omitempty"`
 	// Conversation is derived from live parent-harness reducer facts. It is
 	// absent for identity-less state, preserving the former response shape for
 	// clients that do not use live-conversation continuity.
@@ -299,4 +303,24 @@ type RenderGenerationTrace struct {
 	Outcome           string   `json:"outcome,omitempty"`
 	Reason            string   `json:"reason,omitempty"`
 	UpdatedAt         int64    `json:"updated_at,omitempty"`
+}
+
+// EditCollision is one file that two or more live sessions changed within the
+// daemon's collision window. Path is clean and absolute. At is the latest
+// change by any of them, in unix seconds. Peers name the other sessions; the
+// window the collision is listed on is never among them.
+type EditCollision struct {
+	Path  string     `json:"path"`
+	At    int64      `json:"at"`
+	Peers []EditPeer `json:"peers"`
+}
+
+// EditPeer is another session that changed a colliding file. RuntimeSessionID
+// is empty for a window no runtime session holds; Title is the session title
+// the daemon last saw for it.
+type EditPeer struct {
+	WindowID         int    `json:"window_id"`
+	RuntimeSessionID string `json:"runtime_session_id,omitempty"`
+	Title            string `json:"title,omitempty"`
+	At               int64  `json:"at"`
 }

@@ -98,6 +98,10 @@ attention lead the list.
   is listed. It measures the continuous busy stretch and switches to hours and
   days for long runs; an unknown start time shows `—`. Only tool names are
   shown, never commands or arguments.
+- A session whose agent changed a file another live session's agent also
+  changed ends its detail with `⚠ 1 shared file` (or `⚠ N shared files`). The
+  tooltip names each file and the other sessions, and the Session inspector
+  lists them under **Collisions**. See the [collision radar](../collision-radar.md).
 - Session titles use 13-point semibold text; detail uses small regular secondary
   text. Nonworking rows show status, branch, and age; a harness icon replaces
   the harness word in that detail, and clearing the icon restores the word. Named sessions emphasize

@@ -356,6 +356,11 @@ type CompanionSession struct {
 	PresentationChangedAtMS int64  `json:"presentation_changed_at_ms,omitempty"`
 	Branch                  string `json:"branch,omitempty"`
 	Dirty                   bool   `json:"dirty,omitempty"`
+	// Collisions are the files this session's agent changed that another live
+	// session's agent changed too, newest first and at most
+	// CompanionCollisionsMax of them. A peer names its runtime session so a
+	// client can show it.
+	Collisions []EditCollision `json:"collisions,omitempty"`
 	// TabColor is the background the session is listed on, as "#rrggbb": its
 	// palette color's bright background, which black text reads on.
 	TabColor string `json:"tab_color,omitempty"`
@@ -505,3 +510,6 @@ type FocusSessionResult struct {
 	Workspaces       int    `json:"workspaces,omitempty"`
 	Client           string `json:"client,omitempty"`
 }
+
+// CompanionCollisionsMax bounds the collisions one companion session carries.
+const CompanionCollisionsMax = 20

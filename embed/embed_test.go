@@ -53,6 +53,7 @@ type exampleConfig struct {
 			StopFailure          *bool `toml:"stop_failure"`
 			StaleActive          *bool `toml:"stale_active"`
 			HookSilence          *bool `toml:"hook_silence"`
+			Collision            *bool `toml:"collision"`
 			PermissionDebounceMs int   `toml:"permission_debounce_ms"`
 		}
 		Preview struct {

@@ -45,6 +45,7 @@ func (h *Handler) handleStateQuery() protocol.Response {
 func (h *Handler) copyStateLocked(now int64) (map[int]protocol.WindowStateSnapshot, map[int]int64) {
 	states := make(map[int]protocol.WindowStateSnapshot, len(h.store))
 	snapshot := make(map[int]int64, len(h.store))
+	collisions := h.collisionsLocked(time.Unix(now, 0))
 	openASLQuestions := make(map[int]bool)
 	for _, pending := range h.aslSupervisors.Pending() {
 		openASLQuestions[pending.Target.WindowID] = true
@@ -87,6 +88,7 @@ func (h *Handler) copyStateLocked(now int64) (map[int]protocol.WindowStateSnapsh
 			state.Conversation = &identityCopy
 		}
 		state.ActiveTool = st.ActiveTool
+		state.Collisions = collisions[id]
 		if !st.BusySince.IsZero() {
 			state.BusySinceAt = st.BusySince.Unix()
 		}

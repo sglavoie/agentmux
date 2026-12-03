@@ -219,6 +219,7 @@ func inspectorMetaLines(in InspectorInput) []string {
 	if branch := branchText(s); branch != "" {
 		lines = append(lines, inspectorLabelled(in.Width, "Branch", branch))
 	}
+	lines = append(lines, inspectorCollisionLines(in.Width, s)...)
 	if watch := inspectorWatchText(in, s); watch != "" {
 		lines = append(lines, inspectorLabelled(in.Width, "Watch", watch))
 	}

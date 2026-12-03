@@ -238,8 +238,14 @@ enum WorkspaceInspector {
             ]
         }
 
+        // One field per shared file: the full path, which a click copies,
+        // labelled with who else changed it.
+        let collisions = session.collisions.map {
+            Field(label: "Also \($0.peerNames)", value: $0.path, copies: true)
+        }
+
         let review = [Field(label: "Review", value: session.review.label), Field(label: "Note", value: session.review.note), Field(label: "Project note", value: session.review.projectNote)]
-        let all = [("Your notes", review), ("Status", status), ("Identity", identity), ("Git", git)]
+        let all = [("Your notes", review), ("Collisions", collisions), ("Status", status), ("Identity", identity), ("Git", git)]
         let sections = all.compactMap { title, fields -> WorkspaceInspection.Section? in
             let filled = fields.filter { !$0.value.isEmpty }
             return filled.isEmpty ? nil : WorkspaceInspection.Section(title: title, fields: filled)

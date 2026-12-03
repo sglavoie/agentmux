@@ -268,6 +268,10 @@ func applyDefaults(cfg *Config) {
 		t := true
 		cfg.Defaults.Notifications.HookSilence = &t
 	}
+	if cfg.Defaults.Notifications.Collision == nil {
+		t := true
+		cfg.Defaults.Notifications.Collision = &t
+	}
 	if cfg.Defaults.Notifications.PermissionDebounceMs == 0 {
 		cfg.Defaults.Notifications.PermissionDebounceMs = 500
 	}

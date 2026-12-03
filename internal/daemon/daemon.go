@@ -153,6 +153,7 @@ func run(ctx context.Context, cfg *config.Config, deps runDependencies) (retErr 
 	handler.SetGitProbe(cfg.Defaults.GitProbeValue(),
 		time.Duration(cfg.Defaults.GitProbeTTL)*time.Second,
 		time.Duration(cfg.Defaults.GitProbeTimeout)*time.Second)
+	handler.SetCollisionWindow(time.Duration(cfg.Defaults.CollisionWindow) * time.Second)
 	handler.SetStopConfirm(
 		time.Duration(cfg.Defaults.StopConfirm.Delay)*time.Second,
 		time.Duration(cfg.Defaults.StopConfirm.Timeout)*time.Second,

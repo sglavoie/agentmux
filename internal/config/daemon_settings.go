@@ -51,6 +51,7 @@ func (c *Config) DaemonSettings() map[string]string {
 		"Notifications":        n,
 		"Activity detection":   []any{d.GuardDuration, d.Watchdog, watchdogs, d.StopConfirm, homes},
 		"Git status":           []any{d.GitProbeValue(), ttl, timeout},
+		"Collision radar":      d.CollisionWindow,
 		"Session presentation": []any{d.Sort, colors, c.HarnessIcons()},
 		"ASL integration":      []any{d.ASL.ASLModeValue(), d.ASL.Command, ExpandTilde(d.ASL.StateRoot)},
 		"Daemon journal":       []any{d.Diagnostics.JournalEnabledValue(), d.Diagnostics.JournalKeepDays, d.Diagnostics.JournalMaxMiB, d.Diagnostics.JournalDetailFullValue()},

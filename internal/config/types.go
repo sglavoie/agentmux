@@ -98,6 +98,10 @@ type Defaults struct {
 	// still wants the column raises both instead of turning it off.
 	GitProbeTTL     int `toml:"git_probe_ttl"`
 	GitProbeTimeout int `toml:"git_probe_timeout"`
+	// CollisionWindow is how long, in seconds, a file a session changed stays
+	// on the collision radar: another session changing it within that time
+	// is a collision. Zero keeps the daemon default (7200, two hours).
+	CollisionWindow int `toml:"collision_window"`
 }
 
 // GitProbeValue reports whether the per-directory Git probe runs. An omitted
@@ -294,6 +298,7 @@ type NotificationConfig struct {
 	StopFailure          *bool  `toml:"stop_failure"`
 	StaleActive          *bool  `toml:"stale_active"` // notify on stale-active detection; nil → default true
 	HookSilence          *bool  `toml:"hook_silence"` // notify on hook-silence detection; nil → default true
+	Collision            *bool  `toml:"collision"`    // notify when two sessions edit one file; nil → default true
 	PermissionDebounceMs int    `toml:"permission_debounce_ms"`
 	CooldownSeconds      int    `toml:"cooldown_seconds"` // minimum gap per (tab, kind); 0 → default 10
 	QuietHours           string `toml:"quiet_hours"`      // "HH:MM-HH:MM" local time, may wrap midnight; "" → never quiet
@@ -366,7 +371,8 @@ func (c NotificationConfig) AnyEnabled() bool {
 	return c.Error || c.Permission || c.ElicitationEnabled() || c.Stop ||
 		c.StopFailure == nil || *c.StopFailure ||
 		c.StaleActive == nil || *c.StaleActive ||
-		c.HookSilence == nil || *c.HookSilence
+		c.HookSilence == nil || *c.HookSilence ||
+		c.Collision == nil || *c.Collision
 }
 
 // PreviewConfig controls the dashboard split-pane live preview.

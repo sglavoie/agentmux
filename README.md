@@ -153,6 +153,7 @@ as needed without duplicating TOML table headers. Then continue from step 3.
 | Follow work across agents | **Continued from/in** in History and the Session inspector, thread groups in Briefing, or `amx session thread <harness>:<id>` |
 | Continue work with a different agent | **Continue with another agent…** in the app’s Session menu, History, or Briefing |
 | Remember where a conversation left off | Automatic [conversation recaps](docs/conversation-recaps.md) in the app's Session inspector and History, or `amx session recap <harness>:<id>` |
+| See when two agents edit the same file | The [collision radar](docs/collision-radar.md): ⚠ in the Session inspector and workspace sidebar, an **Edit collision** notification, or `amx session collisions` |
 | Read an action failure | `:` → **Show Action Feedback**; notices remain until dismissed |
 | Work with plans and worktrees | `:` → **Search Plans** or **Manage Worktrees** |
 | Check installation health | `amx doctor --strict` |

@@ -109,6 +109,11 @@ type WindowState struct {
 	GitBranch    string
 	GitDirty     bool
 
+	// Edits are the files this window's agent changed recently, keyed by
+	// clean absolute path: the collision radar's evidence. Transient and never
+	// persisted; the record goes with the window when it closes.
+	Edits map[string]EditRecord
+
 	// Render-generation diagnostics. Seq is the window's generation counter;
 	// these track how far each stage of the render pipeline has advanced so
 	// exports can show where a window is stuck. DirtySince is when the current
@@ -518,4 +523,12 @@ func (s *WindowState) migrateReducerV1(uv windowStatePayload) {
 		s.Effective.Icon = icon
 		s.Effective.Source = protocol.SourceID{Kind: protocol.SourceLegacy, Key: legacyV1MigrationKey}
 	}
+}
+
+// EditRecord is one file a window's agent changed. At is the latest change;
+// Notified marks a collision on it already announced, so one overlap raises
+// one notification until the record ages out.
+type EditRecord struct {
+	At       time.Time
+	Notified bool
 }

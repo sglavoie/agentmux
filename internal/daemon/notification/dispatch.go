@@ -288,6 +288,8 @@ func (n *Notifier) actionEnabled(action string) bool {
 		return n.cfg.StaleActive == nil || *n.cfg.StaleActive
 	case "hook_silence":
 		return n.cfg.HookSilence == nil || *n.cfg.HookSilence
+	case "collision":
+		return n.cfg.Collision == nil || *n.cfg.Collision
 	}
 	return false
 }

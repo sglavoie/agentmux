@@ -302,6 +302,74 @@ struct CompanionRuntime: Decodable, Equatable {
     }
 }
 
+/// `protocol.EditCollision`: one file this session and other live sessions
+/// all changed within the daemon's collision window.
+struct EditCollision: Decodable, Equatable {
+    /// `protocol.EditPeer`: another session that changed the file.
+    struct Peer: Decodable, Equatable {
+        var runtimeSessionID = ""
+        var title = ""
+        var at: Int64 = 0
+
+        enum CodingKeys: String, CodingKey {
+            case title, at
+            case runtimeSessionID = "runtime_session_id"
+        }
+
+        init(runtimeSessionID: String = "", title: String = "", at: Int64 = 0) {
+            self.runtimeSessionID = runtimeSessionID
+            self.title = title
+            self.at = at
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            runtimeSessionID = c.lenient(.runtimeSessionID, "")
+            title = c.lenient(.title, "")
+            at = c.lenient(.at, 0)
+        }
+
+        /// How the peer is named to the operator.
+        var displayName: String {
+            if !title.isEmpty { return title }
+            if !runtimeSessionID.isEmpty { return runtimeSessionID }
+            return "another session"
+        }
+    }
+
+    var path = ""
+    var at: Int64 = 0
+    var peers: [Peer] = []
+
+    enum CodingKeys: String, CodingKey { case path, at, peers }
+
+    init(path: String = "", at: Int64 = 0, peers: [Peer] = []) {
+        self.path = path
+        self.at = at
+        self.peers = peers
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        path = c.lenient(.path, "")
+        at = c.lenient(.at, 0)
+        peers = c.lenient(.peers, [])
+    }
+
+    /// The file's last three path components: enough to tell files of one
+    /// checkout apart without the shared prefix every one of them carries.
+    var shortPath: String {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: true)
+        return parts.count <= 3 ? path : "…/" + parts.suffix(3).joined(separator: "/")
+    }
+
+    /// One line saying the collision: `⚠ …/internal/a.go · also api`.
+    var summary: String { "⚠ \(shortPath) · also \(peerNames)" }
+
+    /// The other sessions, comma separated.
+    var peerNames: String { peers.map(\.displayName).joined(separator: ", ") }
+}
+
 /// `protocol.CompanionSession`: one live managed session.
 struct CompanionStatusEvidence: Decodable, Equatable {
     var kind: String
@@ -332,6 +400,9 @@ struct CompanionSession: Decodable, Equatable {
     var presentationChangedAtMS: Int64 = 0
     var branch = ""
     var dirty = false
+    /// Files this session's agent changed that another live session's agent
+    /// changed too (the collision radar), newest first. Empty for none.
+    var collisions: [EditCollision] = []
     /// The session's background, "#rrggbb":
     /// the color picked for it, else its profile's, bright enough for
     /// black text. Empty for none.
@@ -359,7 +430,7 @@ struct CompanionSession: Decodable, Equatable {
     init() {}
 
     enum CodingKeys: String, CodingKey {
-        case review, harness, profile, project, conversation, reason, unseen, attention, muted, locked, looping, pinned, branch, dirty, name
+        case review, harness, profile, project, conversation, reason, unseen, attention, muted, locked, looping, pinned, branch, dirty, name, collisions
         case statusEvidence = "status_evidence"
         case runtime
         case aslRunID = "asl_run_id"
@@ -395,6 +466,7 @@ struct CompanionSession: Decodable, Equatable {
         presentationChangedAtMS = c.lenient(.presentationChangedAtMS, 0)
         branch = c.lenient(.branch, "")
         dirty = c.lenient(.dirty, false)
+        collisions = c.lenient(.collisions, [])
         tabColor = c.lenient(.tabColor, "")
         name = c.lenient(.name, "")
         harnessIcon = c.lenient(.harnessIcon, "")

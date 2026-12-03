@@ -70,6 +70,17 @@ type HookPayload struct {
 	ToolName              string `json:"tool_name"`
 	ToolNameCamel         string `json:"toolName"`
 
+	// ToolInput (Claude, Codex) and ToolArgs (Copilot) are kept raw: only the
+	// edit extraction reads them, for the file paths a writing tool names.
+	// They are RawJSON rather than json.RawMessage so HookPayload stays
+	// comparable.
+	ToolInput      RawJSON `json:"tool_input"`
+	ToolInputCamel RawJSON `json:"toolInput"`
+	ToolArgs       RawJSON `json:"toolArgs"`
+	// EditedPathsHint is the hook client's extraction carried by a compacted
+	// payload, whose tool input was too large to forward: a JSON string array.
+	EditedPathsHint RawJSON `json:"edited_paths"`
+
 	// Identity fields carried by the normalized event schema. Each supports the
 	// snake-case preferred spelling plus a camelCase fallback so both harness
 	// dialects normalize to the same source key. source_sequence and emitted_time
@@ -94,6 +105,20 @@ type HookPayload struct {
 	SourceEventIDCamel             string `json:"sourceEventId"`
 	EmittedTime                    string `json:"emitted_time"`
 	EmittedTimeCamel               string `json:"emittedTime"`
+}
+
+// RawJSON holds one JSON value verbatim, as a string so a struct holding it
+// remains comparable.
+type RawJSON string
+
+// UnmarshalJSON keeps the value's bytes. JSON null is kept as empty.
+func (r *RawJSON) UnmarshalJSON(data []byte) error {
+	if string(data) == "null" {
+		*r = ""
+		return nil
+	}
+	*r = RawJSON(data)
+	return nil
 }
 
 // DecodeHookPayload decodes a hook payload from r. Empty input yields a zero

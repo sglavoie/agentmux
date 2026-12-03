@@ -98,6 +98,11 @@ confirm_destructive = false
 # git_probe_ttl = 10
 # git_probe_timeout = 2
 
+# Collision radar: how long, in seconds, a file one session's agent changed
+# stays on the radar. Another live session changing the same file within that
+# time flags both sessions. Separate worktrees never collide. Default: 7200.
+# collision_window = 7200
+
 # Editor command used by the actions menu's "Open editor" entry (`a`, then
 # `O`) and by the worktrees browser's. When unset, falls back to $VISUAL, then
 # $EDITOR, then "vi". Multi-token values like "code --wait" are split on
@@ -374,6 +379,10 @@ stale_active = true
 # misconfigured settings.json or a daemon-down window where every session
 # silently looks idle.
 hook_silence = true
+
+# Notify (one-shot) when a session's agent changes a file another live
+# session's agent also changed recently. See defaults.collision_window.
+collision = true
 
 # Delay permission notifications by this many milliseconds. The window
 # coalesces rapid duplicate hooks; the notification is only cancelled when the

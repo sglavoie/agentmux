@@ -144,6 +144,9 @@ func validateDefaults(d *Defaults) []string {
 	if err := durationSecondsError("defaults.git_probe_timeout", d.GitProbeTimeout); err != "" {
 		errs = append(errs, err)
 	}
+	if err := durationSecondsError("defaults.collision_window", d.CollisionWindow); err != "" {
+		errs = append(errs, err)
+	}
 	if err := durationSecondsError("defaults.notifications.cooldown_seconds", d.Notifications.CooldownSeconds); err != "" {
 		errs = append(errs, err)
 	}

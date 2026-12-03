@@ -263,6 +263,17 @@ display fields. The workspace uses it beside `busy_since_at` elapsed time, and
 the TUI inspector includes it in the working state line. Tool arguments,
 commands, and prompt text are never decoded, stored, or published by this path.
 
+Session snapshots and companion sessions also carry optional `collisions`: the
+[collision radar](collision-radar.md). Each entry is a clean absolute `path`,
+the latest change `at` (unix seconds), and `peers`, the other live sessions
+that changed it (`window_id`, `runtime_session_id`, `title`, `at`). The daemon
+records the paths named by completed file-writing tool hooks on the window
+that made them, within `defaults.collision_window` (default 7200 seconds) and
+at most 512 paths per window. The records leave with a closed window and are
+not restored across restarts. A companion session carries at most 20
+collisions. The change that completes a collision raises one `collision`
+notification, gated by `defaults.notifications.collision`.
+
 A companion snoozes notifications with one `notification_snooze` request whose
 `snooze.mode` is `until` (with a Unix-second `until` that must lie in the
 future), `indefinite`, or `clear`; an empty mode reads the snooze back. The

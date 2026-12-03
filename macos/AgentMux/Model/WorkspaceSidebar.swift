@@ -233,7 +233,8 @@ enum WorkspaceSidebar {
             attention: session.attention,
             working: session.isWorking,
             muted: session.muted,
-            toolTip: ([MenuBuilder.place(of: session), metadata, session.review.label, session.review.note, session.review.projectNote].filter { !$0.isEmpty }).joined(separator: "\n"),
+            toolTip: ([MenuBuilder.place(of: session), metadata, session.review.label, session.review.note, session.review.projectNote]
+                + session.collisions.map(\.summary)).filter { !$0.isEmpty }.joined(separator: "\n"),
             tabColor: WorkspaceTabColor(hex: session.tabColor),
             name: session.name,
             harnessIcon: session.harnessIcon,
@@ -249,7 +250,8 @@ enum WorkspaceSidebar {
             busySinceAt: session.busySinceAt,
             activeTool: session.activeTool,
             dirty: session.dirty,
-            activityElapsed: session.isWorking ? WorkspaceRow.runElapsed(since: session.busySinceAt, now: now) : "—"
+            activityElapsed: session.isWorking ? WorkspaceRow.runElapsed(since: session.busySinceAt, now: now) : "—",
+            collisionCount: session.collisions.count
         )
     }
 

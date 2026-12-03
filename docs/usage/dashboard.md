@@ -150,7 +150,9 @@ each heading carries its own count.
 
 Everything the row does not say, the inspector says about the selected row: the
 harness and profile, the Git branch with its `*` dirty marker, the working
-directory, the watchdog reading, and the pane's live output. `i` shows and hides
+directory, any [collision](../collision-radar.md) (`⚠ file · also <session>`, a
+file another live session's agent changed too), the watchdog reading, and the
+pane's live output. `i` shows and hides
 it, and `tab` moves the keys between the two panes.
 
 The inspector's state line includes elapsed time only when its starting time is

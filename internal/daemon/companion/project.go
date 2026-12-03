@@ -281,6 +281,7 @@ func applyState(s *protocol.CompanionSession, st protocol.WindowStateSnapshot) {
 	s.PresentationChangedAtMS = st.PresentationChangedAtMS
 	s.Branch = display(st.Branch)
 	s.Dirty = st.Dirty
+	s.Collisions = projectCollisions(st.Collisions)
 	if st.Conversation != nil && identifier(st.Conversation.Harness) != "" && identifier(st.Conversation.SessionID) != "" {
 		identity := *st.Conversation
 		s.Conversation = &identity
@@ -418,4 +419,28 @@ func identifier(s string) string {
 		return ""
 	}
 	return s
+}
+
+// projectCollisions bounds a session's collisions for publication. Paths are
+// already bounded by the daemon's extraction and are never cut: a shortened
+// path names a different file.
+func projectCollisions(in []protocol.EditCollision) []protocol.EditCollision {
+	if len(in) == 0 {
+		return nil
+	}
+	in = in[:min(len(in), protocol.CompanionCollisionsMax)]
+	out := make([]protocol.EditCollision, 0, len(in))
+	for _, c := range in {
+		peers := make([]protocol.EditPeer, 0, len(c.Peers))
+		for _, p := range c.Peers {
+			peers = append(peers, protocol.EditPeer{
+				WindowID:         p.WindowID,
+				RuntimeSessionID: identifier(p.RuntimeSessionID),
+				Title:            display(p.Title),
+				At:               p.At,
+			})
+		}
+		out = append(out, protocol.EditCollision{Path: c.Path, At: c.At, Peers: peers})
+	}
+	return out
 }

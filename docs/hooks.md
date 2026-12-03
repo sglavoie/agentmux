@@ -272,6 +272,15 @@ force that refresh immediately, or when debugging a hook path mismatch.
 Accepted pre-tool hooks that resolve to active retain the tool name only for
 live activity displays. The matching post-tool hook, a tool failure or batch
 completion, and clearing the busy stretch remove it. The name is transient
-across daemon restarts; commands, tool input, and prompt text are not decoded
-or retained. The companion's `active_tool` and the TUI inspector expose this
-name beside elapsed busy time.
+across daemon restarts; commands and prompt text are not decoded or retained.
+The companion's `active_tool` and the TUI inspector expose this name beside
+elapsed busy time.
+
+### Edited files
+
+A completed file-writing tool hook (Claude Edit, Write, MultiEdit and
+NotebookEdit, Codex apply_patch, Copilot edit and create) is the one place the
+daemon reads tool input, and it keeps only the file paths it names. They feed
+the [collision radar](collision-radar.md). Contents, patch bodies, and shell
+commands are discarded. A compacted payload carries the paths the hook client
+extracted (`edited_paths`, at most 32) instead of the tool input.

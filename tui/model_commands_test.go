@@ -274,3 +274,18 @@ func TestApplyDaemonStatesOverlaysAndClearsActiveTool(t *testing.T) {
 		}
 	}
 }
+
+func TestApplyDaemonStatesOverlaysAndClearsCollisions(t *testing.T) {
+	stale := []protocol.EditCollision{{Path: "/stale"}}
+	fresh := []protocol.EditCollision{{Path: "/repo/a.go", Peers: []protocol.EditPeer{{Title: "peer"}}}}
+	sessions := []session.RunningSession{{WindowID: 1}, {WindowID: 2, Collisions: stale}, {WindowID: 3, Collisions: stale}}
+	commands.ApplyDaemonStates(sessions, map[int]protocol.WindowStateSnapshot{1: {Collisions: fresh}, 2: {}})
+	if len(sessions[0].Collisions) != 1 || sessions[0].Collisions[0].Path != "/repo/a.go" {
+		t.Fatalf("collisions not overlaid: %+v", sessions[0].Collisions)
+	}
+	for _, i := range []int{1, 2} {
+		if sessions[i].Collisions != nil {
+			t.Fatalf("session %d kept stale collisions: %+v", i, sessions[i].Collisions)
+		}
+	}
+}

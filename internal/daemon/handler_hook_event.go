@@ -191,6 +191,7 @@ func (h *Handler) handleHookEvent(req protocol.Request) protocol.Response {
 	if !deferred {
 		h.handleStateUpdate(stateReq)
 	}
+	h.recordHookEdits(ctx.req.WindowID, eventOrAction, payload, time.Now())
 	return protocol.Response{OK: true}
 }
 

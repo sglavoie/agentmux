@@ -107,6 +107,7 @@ func ApplyDaemonStates(sessions []session.RunningSession, states map[int]protoco
 			sessions[i].Reason = ""
 			sessions[i].Branch = ""
 			sessions[i].Dirty = false
+			sessions[i].Collisions = nil
 			continue
 		}
 		sessions[i].State = state.IconState
@@ -123,6 +124,7 @@ func ApplyDaemonStates(sessions []session.RunningSession, states map[int]protoco
 		sessions[i].Branch = state.Branch
 		sessions[i].Dirty = state.Dirty
 		sessions[i].ActiveTool = state.ActiveTool
+		sessions[i].Collisions = state.Collisions
 		sessions[i].BusySince = time.Time{}
 		if state.BusySinceAt > 0 {
 			sessions[i].BusySince = time.Unix(state.BusySinceAt, 0)

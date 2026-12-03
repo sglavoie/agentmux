@@ -43,6 +43,9 @@ type compactPayload struct {
 	SourceSequence   string `json:"source_sequence,omitempty"`
 	SourceEventID    string `json:"source_event_id,omitempty"`
 	EmittedTime      string `json:"emitted_time,omitempty"`
+	// EditedPaths carries the file paths a writing tool names, so collision
+	// tracking survives the loss of a large tool input.
+	EditedPaths []string `json:"edited_paths,omitempty"`
 }
 
 // CompactHookPayload serializes the semantic subset of a decoded hook payload.
@@ -76,6 +79,7 @@ func CompactHookPayload(payload HookPayload) ([]byte, error) {
 		SourceSequence:   payload.EffectiveSourceSequence(),
 		SourceEventID:    payload.EffectiveSourceEventID(),
 		EmittedTime:      payload.EffectiveEmittedTime(),
+		EditedPaths:      EditedPaths(payload),
 	}
 	if PayloadHasContextLimit(payload) {
 		// Preserve only the classification marker, never the original free-text

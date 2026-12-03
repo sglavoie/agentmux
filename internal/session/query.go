@@ -32,6 +32,7 @@ type RunningSession struct {
 	Reason                string                      // daemon-owned harness prompt kind naming WHY a blocked row is blocked; empty when nothing is blocking it, when no screen probe labelled the prompt, and with no daemon
 	Branch                string                      // daemon-owned short Git branch of the row's checkout; empty for a non-repository, a detached HEAD, a disabled/failed probe, and with no daemon
 	Dirty                 bool                        // daemon-owned: the row's checkout has modified tracked files; independent of Branch, so a detached HEAD still reports it
+	Collisions            []protocol.EditCollision    // daemon-owned: files this row's agent changed that another live session's agent also changed recently; nil with no daemon
 	Starred               bool
 	Locked                bool
 	Muted                 bool

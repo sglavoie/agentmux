@@ -75,6 +75,18 @@ struct WorkspaceRow: Equatable {
     var activeTool = ""
     var dirty = false
     var activityElapsed = "—"
+    /// How many files this session's agent shares with another live
+    /// session's (the collision radar); zero for none.
+    var collisionCount = 0
+
+    /// The sidebar's short collision note, `⚠ 2 shared files`; empty for none.
+    var collisionNote: String {
+        switch collisionCount {
+        case 0: return ""
+        case 1: return "⚠ 1 shared file"
+        default: return "⚠ \(collisionCount) shared files"
+        }
+    }
 
     /// Same bands and saturation as the dashboard's formatRunElapsed.
     static func runElapsed(since anchor: Int64, now: Date) -> String {
@@ -94,6 +106,7 @@ struct WorkspaceRow: Equatable {
     private func workingDetail(elapsed: String) -> String {
         var parts = [activeTool.isEmpty ? "Working" : activeTool, elapsed]
         if !branch.isEmpty, qualifier != branch { parts.append(branch + (dirty ? "*" : "")) }
+        if !collisionNote.isEmpty { parts.append(collisionNote) }
         return parts.joined(separator: " · ")
     }
 
@@ -126,6 +139,7 @@ struct WorkspaceRow: Equatable {
             parts.remove(at: index)
         }
         if !harnessIcon.isEmpty, hasHarness, parts.count > 1, parts[1] == harness { parts.remove(at: 1) }
+        if !collisionNote.isEmpty { parts.append(collisionNote) }
         return parts.joined(separator: " · ")
     }
 

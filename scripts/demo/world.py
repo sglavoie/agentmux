@@ -99,7 +99,7 @@ def prepare(args):
     config = ['[defaults]', 'launch_backend = "tmux"', 'sort = "alpha"',
               '[defaults.asl]', 'enabled = false', '[defaults.recaps]', 'enabled = false', '[defaults.notifications]']
     config += [f'{key} = false' for key in (
-        'error', 'permission', 'elicitation', 'stop', 'stop_failure', 'stale_active', 'hook_silence')]
+        'error', 'permission', 'elicitation', 'stop', 'stop_failure', 'stale_active', 'hook_silence', 'collision')]
     config += ['[harness_emojis]', 'claude = "🟠"', 'codex = "🔵"', 'copilot = "🟣"']
     for harness, project, color in (
         ("claude", "api-service", "yellow"),

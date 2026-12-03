@@ -136,7 +136,7 @@ class Acceptance:
         notifications = "[defaults.notifications]\n" + "".join(
             f"{key} = false\n" for key in (
                 "error", "permission", "elicitation", "stop", "stop_failure",
-                "stale_active", "hook_silence")) + "\n"
+                "stale_active", "hook_silence", "collision")) + "\n"
         content, replaced = re.subn(
             r"(?ms)^\[defaults\.notifications\][^\n]*\n.*?(?=^\[|\Z)",
             notifications, content)

@@ -28,6 +28,7 @@ var notifyableActions = map[string]bool{
 	"elicitation":  true,
 	"stale":        true,
 	"hook_silence": true,
+	"collision":    true,
 }
 
 // IsNotifyableAction reports whether an action may produce a macOS
@@ -46,6 +47,7 @@ var notificationLabels = map[string]string{
 	"elicitation":  "User input requested",
 	"stale":        "Session idle",
 	"hook_silence": "Hook silence detected",
+	"collision":    "Edit collision",
 }
 
 // notifyKey scopes the cooldown to a single (window, action) pair so a
