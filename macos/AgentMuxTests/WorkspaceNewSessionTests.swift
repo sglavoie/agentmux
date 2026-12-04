@@ -129,7 +129,7 @@ final class WorkspaceNewSessionTests: XCTestCase {
         XCTAssertEqual(model.error, "Invalid config")
     }
 
-    func testDirectoryPickerAppearsAboveSessionSheetAndCanCancel() async throws {
+    func testDirectoryPickerReplacesSessionSheetAndCancelRestoresIt() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -151,13 +151,15 @@ final class WorkspaceNewSessionTests: XCTestCase {
         let cancelled = try XCTUnwrap(dialog.directoryPicker)
         dialog.chooseDirectory()
         XCTAssertTrue(dialog.directoryPicker === cancelled, "repeated clicks keep the same picker")
-        try await waitForPicker { cancelled.isVisible && cancelled.sheetParent === dialog.panel }
-        XCTAssertTrue(window.attachedSheet === dialog.panel)
+        try await waitForPicker { cancelled.isVisible && cancelled.sheetParent === window }
+        XCTAssertTrue(window.attachedSheet === cancelled, "the picker is the window's only sheet")
+        XCTAssertNil(dialog.panel.sheetParent)
+        print("OCCL picker", cancelled.occlusionState.contains(.visible), "window", window.occlusionState.contains(.visible), "active", NSApp.isActive, "screens", NSScreen.screens.count)
         XCTAssertFalse(cancelled.canChooseFiles)
         XCTAssertTrue(cancelled.canChooseDirectories)
         XCTAssertFalse(cancelled.allowsMultipleSelection)
         cancelled.cancel(nil)
-        try await waitForPicker { dialog.directoryPicker == nil && dialog.panel.attachedSheet == nil }
+        try await waitForPicker { dialog.directoryPicker == nil && window.attachedSheet === dialog.panel }
         XCTAssertEqual(model.directory, directory.path)
         XCTAssertTrue(dialog.panel.isVisible)
         XCTAssertTrue(model.canLaunch)
@@ -179,8 +181,10 @@ final class WorkspaceNewSessionTests: XCTestCase {
         dialog.chooseDirectory()
         XCTAssertEqual(picker.directoryURL?.path, model.launchDirectory)
         picker.selection = URL(fileURLWithPath: "/new/project", isDirectory: true)
+        XCTAssertNil(dialog.panel.sheetParent, "the dialog steps aside for the picker")
         try XCTUnwrap(picker.completion)(.OK)
         XCTAssertEqual(model.directory, "/new/project")
+        XCTAssertTrue(dialog.panel.sheetParent === window, "the dialog returns after a choice")
         XCTAssertNil(dialog.directoryPicker)
         XCTAssertTrue(model.canLaunch)
 
@@ -190,6 +194,8 @@ final class WorkspaceNewSessionTests: XCTestCase {
         picker.selection = URL(fileURLWithPath: "/late/project", isDirectory: true)
         lateCompletion(.OK)
         XCTAssertEqual(model.directory, "/new/project", "closing invalidates pending picker replies")
+        XCTAssertNil(dialog.panel.sheetParent, "a closed dialog does not come back")
+        XCTAssertNil(window.attachedSheet)
     }
 
     func testClosingSessionDialogDismissesItsDirectoryPicker() async throws {
@@ -209,7 +215,7 @@ final class WorkspaceNewSessionTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(300))
         dialog.chooseDirectory()
         let picker = try XCTUnwrap(dialog.directoryPicker)
-        try await waitForPicker { picker.isVisible && picker.sheetParent === dialog.panel }
+        try await waitForPicker { picker.isVisible && picker.sheetParent === window }
         dialog.close()
         try await waitForPicker { !picker.isVisible && window.attachedSheet == nil }
         XCTAssertNil(dialog.directoryPicker)

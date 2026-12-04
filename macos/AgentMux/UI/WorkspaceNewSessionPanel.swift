@@ -45,6 +45,7 @@ final class WorkspaceNewSessionPanel {
     let model: WorkspaceNewSessionModel
     let panel = NSPanel(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
     private(set) var directoryPicker: NSOpenPanel?
+    private weak var pickerHost: NSWindow?
     private let makeDirectoryPicker: @MainActor () -> NSOpenPanel
 
     init(model: WorkspaceNewSessionModel, makeDirectoryPicker: @escaping @MainActor () -> NSOpenPanel = { NSOpenPanel() }) {
@@ -69,13 +70,14 @@ final class WorkspaceNewSessionPanel {
         guard !model.launching else { return }
         let picker = directoryPicker
         directoryPicker = nil
+        pickerHost = nil
         picker?.cancel(nil)
         panel.sheetParent?.endSheet(panel)
         panel.orderOut(nil)
     }
 
     func chooseDirectory() {
-        guard panel.sheetParent != nil, panel.attachedSheet == nil, directoryPicker == nil,
+        guard let host = panel.sheetParent, panel.attachedSheet == nil, directoryPicker == nil,
               !model.loading, !model.launching, !model.submitted else { return }
         let picker = makeDirectoryPicker()
         WorkspaceWindowChrome.adopt(picker)
@@ -85,13 +87,20 @@ final class WorkspaceNewSessionPanel {
         picker.prompt = "Choose"
         picker.directoryURL = URL(fileURLWithPath: model.launchDirectory, isDirectory: true)
         directoryPicker = picker
-        // The session dialog is already a sheet. Keep its picker in that sheet
-        // hierarchy and return to AppKit instead of nesting a modal run loop.
-        picker.beginSheetModal(for: panel) { [weak self, weak picker] response in
+        pickerHost = host
+        // The open panel is a remote view. Attached to this dialog, itself a
+        // sheet, it never finished appearing and left the dialog blocked; run
+        // modally it froze the same way. Step the dialog aside so the picker
+        // is the window's only sheet, then put the dialog back.
+        host.endSheet(panel)
+        picker.beginSheetModal(for: host) { [weak self, weak picker] response in
             MainActor.assumeIsolated {
                 guard let self, let picker, self.directoryPicker === picker else { return }
                 self.directoryPicker = nil
                 if response == .OK, let url = picker.url { self.model.directory = url.path }
+                guard let host = self.pickerHost else { return }
+                self.pickerHost = nil
+                host.beginSheet(self.panel)
             }
         }
     }
