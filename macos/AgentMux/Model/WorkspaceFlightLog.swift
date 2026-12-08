@@ -12,8 +12,22 @@ struct FlightMetrics: Decodable {
     }
 }
 
+// Decode once on the report worker. Filtering and drawing a long timeline both run on the main thread.
+@propertyWrapper
+struct FlightTimestamp: Decodable {
+    let wrappedValue: String
+    let projectedValue: Date?
+
+    init(from decoder: Decoder) throws {
+        wrappedValue = try decoder.singleValueContainer().decode(String.self)
+        let format = Date.ISO8601FormatStyle(includingFractionalSeconds: wrappedValue.contains("."))
+        projectedValue = try? format.parse(wrappedValue)
+    }
+}
+
 struct FlightEvent: Decodable, Identifiable {
-    let id, at, kind: String
+    let id, kind: String
+    @FlightTimestamp var at: String
     let icon, beforeIcon, name, traceID, conversationID: String?
     let looping, beforeLooping: Bool?
     enum CodingKeys: String, CodingKey {
@@ -21,7 +35,7 @@ struct FlightEvent: Decodable, Identifiable {
         case beforeIcon = "before_icon", beforeLooping = "before_looping", traceID = "trace_id"
         case conversationID = "conversation_id"
     }
-    var date: Date? { WorkspaceActivityEntry.date(at) }
+    var date: Date? { $at }
     var conversation: ConversationIdentity? { conversationID.flatMap(ConversationIdentity.init(encoded:)) }
     var label: String {
         switch kind {
@@ -48,10 +62,12 @@ struct FlightEvent: Decodable, Identifiable {
 }
 
 struct FlightSegment: Decodable {
-    let from, to, icon: String
+    @FlightTimestamp private var from: String
+    @FlightTimestamp private var to: String
+    let icon: String
     let looping, observed: Bool
-    var start: Date? { WorkspaceActivityEntry.date(from) }
-    var end: Date? { WorkspaceActivityEntry.date(to) }
+    var start: Date? { $from }
+    var end: Date? { $to }
     var seconds: Double { max(0, (end ?? .distantPast).timeIntervalSince(start ?? .distantPast)) }
 }
 
@@ -176,27 +192,50 @@ final class WorkspaceFlightLogModel: ObservableObject {
     }
     var selected: FlightSession? { report?.sessions.first { $0.key == selection } }
     var visibleSessions: [FlightSession] {
-        return (report?.sessions ?? []).filter { session in
-            let kindMatches = eventKind == "all" || session.events.contains { $0.kind == "state" && ($0.icon ?? "") == eventKind && ($0.beforeIcon ?? "") != ($0.icon ?? "") && (selectedDay == nil || dateKey($0.date) == selectedDay) }
-            guard kindMatches else { return false }
-            guard let day = selectedDay else { return true }
-            return session.events.contains { dateKey($0.date) == day } || session.timeline.contains { segment in
-                guard segment.observed, let start = dateKey(segment.start), let end = segment.end,
-                      let lastDay = dateKey(end.addingTimeInterval(-0.001)) else { return false }
-                return start <= day && lastDay >= day
+        let sessions = report?.sessions ?? []
+        if selectedDay == nil && eventKind == "all" { return sessions }
+        let day = selectedDayInterval
+        return sessions.filter { session in
+            if session.events.contains(where: { matches($0, day: day) }) { return true }
+            guard eventKind == "all", let day else { return false }
+            return session.timeline.contains { segment in
+                guard segment.observed, let start = segment.start, let end = segment.end else { return false }
+                return start < day.end && end > day.start && start < end
             }
         }
     }
     var visibleEvents: [FlightEvent] {
-        (selected?.events ?? []).filter {
-            (selectedDay == nil || dateKey($0.date) == selectedDay) && (eventKind == "all" || $0.kind == "state" && ($0.icon ?? "") == eventKind && ($0.beforeIcon ?? "") != ($0.icon ?? ""))
-        }
+        let events = selected?.events ?? []
+        if selectedDay == nil && eventKind == "all" { return events }
+        let day = selectedDayInterval
+        return events.filter { matches($0, day: day) }
+    }
+    private func matches(_ event: FlightEvent, day: DateInterval?) -> Bool {
+        if eventKind != "all" && !(event.kind == "state" && event.icon == eventKind && event.beforeIcon != event.icon) { return false }
+        guard selectedDay != nil else { return true }
+        guard let day, let date = event.date else { return false }
+        return day.start <= date && date < day.end
+    }
+    private var selectedDayInterval: DateInterval? {
+        guard let selectedDay else { return nil }
+        let formatter = dayFormatter
+        // Some local dates start with a clock jump at midnight.
+        formatter.dateFormat = "yyyy-MM-dd HH"
+        guard let date = formatter.date(from: selectedDay + " 12") else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = formatter.timeZone
+        return calendar.dateInterval(of: .day, for: date)
+    }
+    private var dayFormatter: DateFormatter {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = report.flatMap { TimeZone(identifier: $0.timezone) } ?? .current
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
     }
     func dateKey(_ date: Date?) -> String? {
         guard let date else { return nil }
-        let formatter = DateFormatter(); formatter.dateFormat = "yyyy-MM-dd"
-        if let zone = report?.timezone { formatter.timeZone = TimeZone(identifier: zone) ?? .current }
-        return formatter.string(from: date)
+        return dayFormatter.string(from: date)
     }
     func refresh() {
         generation += 1; let request = generation
@@ -216,7 +255,7 @@ final class WorkspaceFlightLogModel: ObservableObject {
                     if !titles.isEmpty { self.celebration = "Milestone unlocked: " + titles.joined(separator: ", ") }
                 }
                 self.seenUnlocks = unlocked; self.trackingPeriod = report.trackingSince; self.report = report
-                if !self.visibleSessions.contains(where: { $0.key == self.selection }) { self.selection = self.visibleSessions.first?.key }
+                self.normalizeSelection()
             }
         }
     }
@@ -225,7 +264,7 @@ final class WorkspaceFlightLogModel: ObservableObject {
         // The heatmap spans a year; a day outside this week's filter must
         // open its actual sessions instead of an empty weekly subset.
         if selectedDay != nil, period != "all" { period = "all"; refresh() }
-        if !visibleSessions.contains(where: { $0.key == selection }) { selection = visibleSessions.first?.key }
+        normalizeSelection()
     }
     func revealAchievement(_ achievement: FlightAchievement) {
         project = ""; harness = ""; profile = ""; period = "all"; selectedDay = nil
@@ -240,7 +279,8 @@ final class WorkspaceFlightLogModel: ObservableObject {
     }
     func inspect(_ kind: String) { eventKind = kind; normalizeSelection() }
     func normalizeSelection() {
-        if !visibleSessions.contains(where: { $0.key == selection }) { selection = visibleSessions.first?.key }
+        let sessions = visibleSessions
+        if !sessions.contains(where: { $0.key == selection }) { selection = sessions.first?.key }
     }
     func saveMission(id: String? = nil, title: String, project: String, status: String, references: [String], onSaved: (() -> Void)? = nil) {
         guard !acting, let command = command() else { return }

@@ -159,6 +159,37 @@ final class WorkspaceFlightLogTests: XCTestCase {
         XCTAssertTrue(model.visibleSessions.isEmpty, "Questions from another date must not match the selected day")
     }
 
+    func testAllTimeDayFilterAcrossALargeTimelineAndSkippedMidnight() throws {
+        let runner = FlightRunner()
+        let command = FlightLogFixture.command { _ in
+            var report = try XCTUnwrap(JSONSerialization.jsonObject(with: FlightLogFixture.data()) as? [String: Any])
+            var session = try XCTUnwrap((report["sessions"] as? [[String: Any]])?.first)
+            report["timezone"] = "America/Santiago"
+            // September 6 starts at 01:00 local (04:00 UTC). Intervals ending there belong to the 5th.
+            let before: [String: Any] = ["from": "2026-09-05T23:59:30-04:00", "to": "2026-09-06T04:00:00Z",
+                                         "icon": "bolt", "observed": true, "looping": false]
+            session["timeline"] = Array(repeating: before, count: 4_000)
+            session["events"] = []
+            var crossing = session
+            crossing["key"] = "crossing"
+            var span = before
+            span["to"] = "2026-09-06T04:00:00.000500Z"
+            crossing["timeline"] = [span]
+            report["sessions"] = [session, crossing]
+            return try JSONSerialization.data(withJSONObject: report)
+        }
+        let model = WorkspaceFlightLogModel(command: { command }, runner: runner)
+        model.period = "all"
+        model.refresh(); runner.drain()
+        let clock = ContinuousClock()
+        let elapsed = clock.measure {
+            model.selectDay("2026-09-06")
+            XCTAssertEqual(model.visibleSessions.map(\.key), ["crossing"])
+            XCTAssertEqual(model.selection, "crossing")
+        }
+        XCTAssertLessThan(elapsed, .seconds(1), "Selecting a day must not reparse timestamps on the main thread")
+    }
+
     func testReadFailureRetainsScorecardsAndReportsTheError() throws {
         let runner = FlightRunner(), command = FlightLogFixture.command()
         var available = true
