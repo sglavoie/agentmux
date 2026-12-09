@@ -13,7 +13,7 @@ import (
 // but selection must always pass through renderSelectedRow instead of
 // directly nesting the reverse style around it.
 func TestCommandListsUseNormalizedRenderer(t *testing.T) {
-	for _, name := range []string{"palette.go"} {
+	for _, name := range []string{"palette_layout.go"} {
 		t.Run(name, func(t *testing.T) {
 			source, err := os.ReadFile(filepath.Join(".", name))
 			if err != nil {
