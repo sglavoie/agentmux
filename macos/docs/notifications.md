@@ -210,7 +210,7 @@ sessions, key names, and refusal codes, never screen text.
 
 ## Continuing through waiting sessions
 
-Both panel types use the workspace’s [answer queue](workspace.md#waiting-header-and-answer-queue).
+Both panel types use the workspace’s [answer queue](workspace/answer-queue.md#waiting-header-and-answer-queue).
 With **Settings › Workspace › Continue to the next waiting session after answering**
 on (the default), an accepted answer opens the next answerable, unsent session in
 sidebar order. The next panel owns the keyboard; its terminal never takes focus.

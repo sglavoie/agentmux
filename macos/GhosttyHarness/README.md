@@ -22,7 +22,8 @@ python3 -I macos/GhosttyHarness/scripts/run_matrix.py --skip-probe --agents clau
   scrolling cases against `scripts/probe.py`, then asks Claude, Codex, and
   Copilot a question, SIGKILLs the viewer, reattaches a new one, and checks the
   agent is the same process. Results and captures go to
-  `macos/.cache/ghostty-harness/runs/<UTC stamp>/`.
+  `macos/.cache/ghostty-harness/runs/<UTC stamp>/`. Its helpers live beside it
+  in `scripts/matrix_core.py`, `matrix_probe.py`, and `matrix_agents.py`.
 - The tmux server uses `tmux.conf` and a socket under `/tmp`; agents start with
   `CLAUDECODE`/`CLAUDE_CODE_*`, `ASL_*`, and `AMX_*` removed.
 - Running the live cases sends two short prompts to each agent account.

@@ -80,15 +80,15 @@ See [Workspace](docs/workspace.md#workspace).
 
 ### Decision inbox, conversation history, and changes
 
-See [Decision inbox, conversation history, and changes](docs/workspace.md#decision-inbox-conversation-history-and-changes).
+See [Decision inbox, conversation history, and changes](docs/workspace/briefing-and-runs.md#decision-inbox-conversation-history-and-changes).
 
 ### Native ASL Runs and plan launch
 
-See [Native ASL Runs and plan launch](docs/workspace.md#native-asl-runs-and-plan-launch).
+See [Native ASL Runs and plan launch](docs/workspace/briefing-and-runs.md#native-asl-runs-and-plan-launch).
 
 ### Dashboard and utility views
 
-See [Dashboard and utility views](docs/workspace.md#dashboard-and-utility-views).
+See [Dashboard and utility views](docs/workspace/utility-views.md#dashboard-and-utility-views).
 
 ## Which amx the app runs
 

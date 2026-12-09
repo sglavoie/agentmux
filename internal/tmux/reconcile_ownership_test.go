@@ -1,0 +1,385 @@
+package tmux_test
+
+import (
+	"os"
+	"os/exec"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/sglavoie/agentmux/internal/backend"
+	"github.com/sglavoie/agentmux/internal/runtimesession"
+	"github.com/sglavoie/agentmux/internal/tmux"
+	"github.com/sglavoie/agentmux/internal/tmux/tmuxtest"
+)
+
+// register records launched as a live runtime session, as a launch does.
+func register(t *testing.T, f *tmuxtest.Fixture, launched backend.Launched, at time.Time) runtimesession.Record {
+	t.Helper()
+	var record runtimesession.Record
+	err := f.Registry.Update(func(registry *runtimesession.Registry) error {
+		pending, err := registry.Begin(runtimesession.BeginRequest{
+			Project: "alpha", LaunchID: "launch-" + launched.Pane.ID, Relation: runtimesession.RelationFresh,
+		}, at)
+		if err != nil {
+			return err
+		}
+		record, err = registry.Commit(pending.ID,
+			runtimesession.Target{Instance: launched.Instance, Ref: launched.Pane.ID},
+			runtimesession.ProcessFingerprint{PID: launched.PID, StartToken: "launch"}, at)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return record
+}
+
+func get(t *testing.T, f *tmuxtest.Fixture, id runtimesession.ID) runtimesession.Record {
+	t.Helper()
+	record, err := f.Load(t).Get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return record
+}
+
+func TestReconcileTellsExitedFromLostAndLaunchesNothing(t *testing.T) {
+	f := tmuxtest.New(t)
+	start := time.Now().Add(-time.Minute)
+	running := register(t, f, launchAgent(t, f), start)
+	quitter := launchAgent(t, f, "/bin/sh", "-c", "read line; exit 7")
+	exiting := register(t, f, quitter, start)
+	closed := launchAgent(t, f)
+	closing := register(t, f, closed, start)
+	reconciler := tmux.NewReconciler(f.Registry, nil)
+
+	report, err := reconciler.Reconcile(time.Now())
+	if err != nil || !report.Empty() {
+		t.Fatalf("pass over a healthy server = %+v, %v; want no change", report, err)
+	}
+
+	// One agent exits on its own; another's session is taken away.
+	if err := exec.Command(f.Server.Binary(), "-S", f.Server.Socket(), "send-keys", "-t", quitter.Pane.ID, "Enter").Run(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Backend.Close(closed.Group); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, f, "the agent to exit", func(s tmux.Survey) bool {
+		pane, ok := backend.FindPane(s.Panes, quitter.Pane)
+		return ok && pane.Exit != nil
+	})
+	report, err = reconciler.Reconcile(time.Now())
+	if err != nil || len(report.Ended) != 2 {
+		t.Fatalf("pass = %+v, %v; want two sessions ended", report, err)
+	}
+	if got := get(t, f, exiting.ID); got.State != runtimesession.StateStale || got.Outcome() != runtimesession.OutcomeExited || got.StaleReason != "agent exited (status 7)" {
+		t.Fatalf("exited agent = %s %q (%s), want stale, exited with status 7", got.State, got.StaleReason, got.Outcome())
+	}
+	if got := get(t, f, closing.ID); got.State != runtimesession.StateStale || got.Outcome() != runtimesession.OutcomeLost {
+		t.Fatalf("vanished agent = %s %q (%s), want stale and lost", got.State, got.StaleReason, got.Outcome())
+	}
+	if got := get(t, f, running.ID); got.State != runtimesession.StateLive {
+		t.Fatalf("running agent = %s, want live", got.State)
+	}
+
+	// The server dies with the last agent in it. Nothing brings it back.
+	if err := f.Server.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	report, err = reconciler.Reconcile(time.Now())
+	if err != nil || len(report.Ended) != 1 || report.Ended[0].ID != running.ID || report.Ended[0].Outcome != runtimesession.OutcomeLost {
+		t.Fatalf("pass after the server died = %+v, %v; want the last session lost", report, err)
+	}
+	if s := survey(t, f); s.Running {
+		t.Fatalf("reconciling started a server: %+v", s)
+	}
+	if report, err = reconciler.Reconcile(time.Now()); err != nil || !report.Empty() {
+		t.Fatalf("pass with nothing live = %+v, %v; want no change", report, err)
+	}
+}
+
+// TestReconcileEndsNothingOverASocketThatStillListens: a client turned away
+// by something that still listens on the socket is not evidence that the
+// server is gone, so no session is ended over it; a socket a crashed server
+// left behind, with nothing listening, still is.
+func TestReconcileEndsNothingOverASocketThatStillListens(t *testing.T) {
+	f := tmuxtest.New(t)
+	start := time.Now().Add(-time.Minute)
+	agent := register(t, f, launchAgent(t, f), start)
+	reconciler := tmux.NewReconciler(f.Registry, nil)
+	stop := f.Refuse(t)
+	report, err := reconciler.Reconcile(time.Now())
+	if err == nil || len(report.Ended) != 0 {
+		t.Fatalf("pass over a socket that still listens = %+v, %v; want an unreadable server and nothing ended", report, err)
+	}
+	if got := get(t, f, agent.ID); got.State != runtimesession.StateLive {
+		t.Fatalf("agent = %s %q, want live", got.State, got.StaleReason)
+	}
+
+	// The listener goes and its socket stays, as a crashed server's does.
+	stop()
+	if _, err := os.Lstat(f.Server.Socket()); err != nil {
+		t.Fatalf("the socket was removed: %v", err)
+	}
+	report, err = reconciler.Reconcile(time.Now())
+	if err != nil || len(report.Ended) != 1 || report.Ended[0].ID != agent.ID || report.Ended[0].Outcome != runtimesession.OutcomeLost {
+		t.Fatalf("pass over a dead socket = %+v, %v; want the session lost", report, err)
+	}
+}
+
+func TestReconcileReleasesAnOwnerWithNoTerminal(t *testing.T) {
+	f := tmuxtest.New(t)
+	launched := launchAgent(t, f)
+	record := register(t, f, launched, time.Now().Add(-time.Hour))
+	reconciler := tmux.NewReconciler(f.Registry, nil)
+	own := func(id string, at time.Time) {
+		t.Helper()
+		if err := f.Registry.Update(func(registry *runtimesession.Registry) error {
+			_, err := registry.Attach(record.ID, runtimesession.Attachment{ID: id, Client: "test"}, at)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Ownership recorded a moment ago: its terminal may still be connecting.
+	own("fresh", time.Now())
+	if report, err := reconciler.Reconcile(time.Now()); err != nil || !report.Empty() {
+		t.Fatalf("pass = %+v, %v; want a new owner left alone", report, err)
+	}
+
+	// An owner with a terminal is never released, however old.
+	viewer := attach(t, f, launched.Pane, 90, 24)
+	eventually(t, f, "the owner", sized(launched.Pane, 90, 24))
+	later := time.Now().Add(time.Hour)
+	if report, err := reconciler.Reconcile(later); err != nil || !report.Empty() {
+		t.Fatalf("pass = %+v, %v; want an attached owner left alone", report, err)
+	}
+
+	// Its terminal goes away without releasing: the record is all that is left.
+	viewer.Close()
+	eventually(t, f, "the terminal to go", func(s tmux.Survey) bool { return len(s.Clients) == 0 })
+	report, err := reconciler.Reconcile(later)
+	if err != nil || len(report.Released) != 1 || report.Released[0] != record.ID {
+		t.Fatalf("pass = %+v, %v; want the ownership released", report, err)
+	}
+	got := get(t, f, record.ID)
+	if got.Attachment != nil || got.State != runtimesession.StateLive {
+		t.Fatalf("record = %+v, want live with no owner", got)
+	}
+}
+
+func TestReconcileDetachesCompetingClients(t *testing.T) {
+	f := tmuxtest.New(t)
+	launched := launchAgent(t, f)
+	register(t, f, launched, time.Now().Add(-time.Hour))
+	attach(t, f, launched.Pane, 100, 30)
+	eventually(t, f, "the owner", sized(launched.Pane, 100, 30))
+	time.Sleep(1100 * time.Millisecond)
+	raw := exec.Command(f.Server.Binary(), "-S", f.Server.Socket(), "-f", f.Server.ConfigPath(), "attach-session", "-t", launched.Pane.ID)
+	raw.Env = slices.DeleteFunc(raw.Environ(), func(kv string) bool { return len(kv) > 5 && kv[:5] == "TMUX=" })
+	tmuxtest.StartViewer(t, raw, 110, 35)
+	eventually(t, f, "two clients", func(s tmux.Survey) bool { return len(s.ClientsOf(launched.Pane)) == 2 })
+
+	report, err := tmux.NewReconciler(f.Registry, nil).Reconcile(time.Now())
+	if err != nil || len(report.Detached) != 1 {
+		t.Fatalf("pass = %+v, %v; want one client detached", report, err)
+	}
+	eventually(t, f, "one owner at its own size", sized(launched.Pane, 110, 35))
+}
+
+// A pass says which live sessions have a terminal on them and when that
+// terminal attached. That is an observation and not a change: a pass that
+// found only viewers is still an empty one.
+func TestReconcileReportsWhoIsViewedWithoutCountingItAsAChange(t *testing.T) {
+	f := tmuxtest.New(t)
+	start := time.Now().Add(-time.Minute)
+	watched := launchAgent(t, f)
+	watching := register(t, f, watched, start)
+	register(t, f, launchAgent(t, f), start)
+	reconciler := tmux.NewReconciler(f.Registry, nil)
+
+	report, err := reconciler.Reconcile(time.Now())
+	if err != nil || len(report.Viewed) != 0 {
+		t.Fatalf("pass with no terminal = %+v, %v; want nobody viewed", report, err)
+	}
+
+	before := time.Now().Truncate(time.Second)
+	attach(t, f, watched.Pane, 90, 24)
+	eventually(t, f, "the terminal", sized(watched.Pane, 90, 24))
+	report, err = reconciler.Reconcile(time.Now())
+	if err != nil || !report.Empty() {
+		t.Fatalf("pass = %+v, %v; want no change from a terminal attaching", report, err)
+	}
+	if len(report.Viewed) != 1 || report.Viewed[0].ID != watching.ID {
+		t.Fatalf("viewed = %+v; want only the session with the terminal", report.Viewed)
+	}
+	if at := report.Viewed[0].At; at.Before(before) || at.After(time.Now().Add(time.Second)) {
+		t.Fatalf("viewed at %v; want the moment the terminal attached (after %v)", at, before)
+	}
+}
+
+// A pass says which live sessions are muted: the pane variable the operator's
+// mute writes, read with everything else. It is an observation, like who is
+// viewing, so a pass that found only a mute is still an empty one.
+func TestReconcileReportsWhichSessionsAreMuted(t *testing.T) {
+	f := tmuxtest.New(t)
+	start := time.Now().Add(-time.Minute)
+	quiet := launchAgent(t, f)
+	muted := register(t, f, quiet, start)
+	loud := register(t, f, launchAgent(t, f), start)
+	reconciler := tmux.NewReconciler(f.Registry, nil)
+
+	read := func() map[runtimesession.ID]bool {
+		t.Helper()
+		report, err := reconciler.Reconcile(time.Now())
+		if err != nil || !report.Empty() {
+			t.Fatalf("pass = %+v, %v; want no change", report, err)
+		}
+		mutes := map[runtimesession.ID]bool{}
+		for _, m := range report.Mutes {
+			mutes[m.ID] = m.Muted
+		}
+		if len(mutes) != 2 {
+			t.Fatalf("mutes = %+v; want both live sessions read", report.Mutes)
+		}
+		return mutes
+	}
+	if got := read(); got[muted.ID] || got[loud.ID] {
+		t.Fatalf("mutes before any mute = %v", got)
+	}
+	if err := f.Backend.SetMetadata(quiet.Pane, map[string]string{"cc_mute": "1"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(); !got[muted.ID] || got[loud.ID] {
+		t.Fatalf("mutes after muting one = %v; want only it", got)
+	}
+	if err := f.Backend.SetMetadata(quiet.Pane, map[string]string{"cc_mute": ""}); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(); got[muted.ID] {
+		t.Fatalf("mutes after unmuting = %v", got)
+	}
+}
+
+// A pass says which color was picked for each live session: the pane variable
+// the color picker writes, read with everything else, and empty again once
+// the pick is removed.
+func TestReconcileReportsTheColorPickedForASession(t *testing.T) {
+	f := tmuxtest.New(t)
+	start := time.Now().Add(-time.Minute)
+	painted := launchAgent(t, f)
+	picked := register(t, f, painted, start)
+	plain := register(t, f, launchAgent(t, f), start)
+	reconciler := tmux.NewReconciler(f.Registry, nil)
+
+	read := func() map[runtimesession.ID]string {
+		t.Helper()
+		report, err := reconciler.Reconcile(time.Now())
+		if err != nil || !report.Empty() {
+			t.Fatalf("pass = %+v, %v; want no change", report, err)
+		}
+		colors := map[runtimesession.ID]string{}
+		for _, c := range report.Colors {
+			colors[c.ID] = c.Color
+		}
+		if len(colors) != 2 {
+			t.Fatalf("colors = %+v; want both live sessions read", report.Colors)
+		}
+		return colors
+	}
+	if got := read(); got[picked.ID] != "" || got[plain.ID] != "" {
+		t.Fatalf("colors before any pick = %v", got)
+	}
+	if err := f.Backend.SetMetadata(painted.Pane, map[string]string{"cc_color": "red"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(); got[picked.ID] != "red" || got[plain.ID] != "" {
+		t.Fatalf("colors after picking one = %v; want only it", got)
+	}
+	if err := f.Backend.SetMetadata(painted.Pane, map[string]string{"cc_color": ""}); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(); got[picked.ID] != "" {
+		t.Fatalf("colors after removing the pick = %v", got)
+	}
+}
+
+// A pass says which name each live session was given: the pane variable
+// `amx name-session` writes, empty again once the name is removed.
+func TestReconcileReportsTheNameGivenToASession(t *testing.T) {
+	f := tmuxtest.New(t)
+	start := time.Now().Add(-time.Minute)
+	labeled := launchAgent(t, f)
+	named := register(t, f, labeled, start)
+	plain := register(t, f, launchAgent(t, f), start)
+	reconciler := tmux.NewReconciler(f.Registry, nil)
+
+	read := func() map[runtimesession.ID]string {
+		t.Helper()
+		report, err := reconciler.Reconcile(time.Now())
+		if err != nil || !report.Empty() {
+			t.Fatalf("pass = %+v, %v; want no change", report, err)
+		}
+		names := map[runtimesession.ID]string{}
+		for _, n := range report.Names {
+			names[n.ID] = n.Name
+		}
+		if len(names) != 2 {
+			t.Fatalf("names = %+v; want both live sessions read", report.Names)
+		}
+		return names
+	}
+	if got := read(); got[named.ID] != "" || got[plain.ID] != "" {
+		t.Fatalf("names before any was given = %v", got)
+	}
+	if err := f.Backend.SetMetadata(labeled.Pane, map[string]string{"cc_name": "billing fix"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(); got[named.ID] != "billing fix" || got[plain.ID] != "" {
+		t.Fatalf("names after naming one = %v; want only it", got)
+	}
+	if err := f.Backend.SetMetadata(labeled.Pane, map[string]string{"cc_name": ""}); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(); got[named.ID] != "" {
+		t.Fatalf("names after removing it = %v", got)
+	}
+}
+
+// TestReconcileReportsTheTitleOfASession: a pass reports every live session's
+// group title, which is where the harness icon is kept, and follows it when
+// the title is rewritten.
+func TestReconcileReportsTheTitleOfASession(t *testing.T) {
+	f := tmuxtest.New(t)
+	start := time.Now().Add(-time.Minute)
+	launched := launchAgent(t, f)
+	retitled := register(t, f, launched, start)
+	plain := register(t, f, launchAgent(t, f), start)
+	reconciler := tmux.NewReconciler(f.Registry, nil)
+
+	read := func() map[runtimesession.ID]string {
+		t.Helper()
+		report, err := reconciler.Reconcile(time.Now())
+		if err != nil || !report.Empty() {
+			t.Fatalf("pass = %+v, %v; want no change", report, err)
+		}
+		titles := map[runtimesession.ID]string{}
+		for _, titled := range report.Titles {
+			titles[titled.ID] = titled.Title
+		}
+		if len(titles) != 2 {
+			t.Fatalf("titles = %+v; want both live sessions read", report.Titles)
+		}
+		return titles
+	}
+	before := read()
+	if err := f.Backend.SetTitle(launched.Pane, "🦊API"); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(); got[retitled.ID] != "🦊API" || got[plain.ID] != before[plain.ID] {
+		t.Fatalf("titles after retitling one = %v; want only it changed from %v", got, before)
+	}
+}
