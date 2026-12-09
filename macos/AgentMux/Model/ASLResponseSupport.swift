@@ -1,0 +1,353 @@
+import Foundation
+
+// The answer panel's data and rules, ported from `tui/asl/response_state.go`,
+// `refusal.go`, and the response flow in `tui/model_asl.go`: the identity a
+// form is bound to, the buttons it offers, the drafts it holds, how a
+// submission's operation ID is minted and reused, and how an accepted closure
+// advances through the questions still open. Nothing here talks to the
+// daemon: each step returns the request to make, and `ASLQuestionFlow` makes
+// it.
+
+/// Which run the operator asked to answer, from a menu row or a banner. It
+/// names a run, never a question body or a token: the panel reads both from
+/// a fresh `asl_snapshot`.
+struct ASLAnswerTarget: Equatable {
+    var runID = ""
+    var planDir = ""
+
+    /// The row in `rows` this target names: the run ID decides, and the plan
+    /// directory is used only when no run ID was given.
+    func row(in rows: [ASLRow]) -> ASLRow? {
+        if !runID.isEmpty {
+            return rows.first { $0.runID == runID }
+        }
+        guard !planDir.isEmpty else { return nil }
+        let wanted = ASLResponse.canonicalDir(planDir)
+        let matches = rows.filter { ASLResponse.canonicalDir($0.planDir) == wanted }
+        return matches.count == 1 ? matches[0] : nil
+    }
+}
+
+/// `asl.ActionTarget`: what a form is bound to. Copied out of the row when the
+/// form opens and never rewritten while it is open, except for the token a
+/// re-authorizing fetch re-mints.
+struct ASLActionTarget: Equatable {
+    var rowID = ""
+    var planDir = ""
+    var runID = ""
+    var questionID = ""
+    var actionToken = ""
+    var label = ""
+}
+
+/// `asl.ResponseKind`: a live wait can be answered or closed answerlessly; a
+/// paused run can only be answered, and answering it resumes the run.
+enum ASLResponseKind: Equatable {
+    case live
+    case paused
+}
+
+/// `asl.ResponseButton`: one submission the form offers.
+struct ASLResponseButton: Equatable {
+    let label: String
+    let method: String
+    var resolution = ""
+    /// Carries the operator's answer, so a blank editor is refused.
+    var needsText = false
+}
+
+/// `asl.PendingSubmission`: the operation ID minted for one submission and the
+/// exact call it was minted for. A manual retry after an ambiguous outcome
+/// reuses it so the bridge replays its own receipt instead of applying the
+/// mutation twice; another button mints a new one.
+struct ASLPendingSubmission: Equatable {
+    var operationID = ""
+    var method = ""
+    var resolution = ""
+    /// The answer the ID was minted with, for a button that carries one. The
+    /// bridge replays a reused ID by its identity alone and never reads the
+    /// text again, so a retry may only send these same words.
+    var text: SecretText?
+}
+
+/// What the flow must do next.
+enum ASLPanelEffect: Equatable {
+    /// Fetch one question body; the reply is matched to `seq`.
+    case fetch(seq: Int, planDir: String, questionID: String)
+    /// Submit one action; the reply is matched to `seq`.
+    case act(seq: Int, ASLRequestParams)
+    /// Close the panel and refresh the menu, with a notice saying how the
+    /// answer went.
+    case close(notice: String?)
+    /// The question closed under the form: the panel stays open, showing
+    /// why, with its draft to copy, and nothing may be submitted.
+    case questionClosed
+}
+
+/// How trustworthy the projection a form would open against is
+/// (`asl.ViewState`, without loading).
+enum ASLView: Equatable {
+    case live
+    case stale
+    case unavailable
+
+    /// `RunsInput.View` for a snapshot that was just fetched.
+    static func of(status: ASLStatus, meta: ASLSnapshotMeta?, hasRows: Bool) -> ASLView {
+        let stale = meta?.stale ?? false
+        if status.available, !stale { return .live }
+        if hasRows, (meta?.ageSeconds ?? 0) <= ASLResponse.staleWindowSeconds { return .stale }
+        return .unavailable
+    }
+}
+
+enum ASLResponse {
+    /// `aslbridge.StaleWindow`.
+    static let staleWindowSeconds: Int64 = 10
+
+    /// `asl.ResponseButtons`.
+    static func buttons(_ kind: ASLResponseKind) -> [ASLResponseButton] {
+        switch kind {
+        case .paused:
+            return [ASLResponseButton(label: "Reply and Resume", method: ASLMethod.runResume, needsText: true)]
+        case .live:
+            return [
+                ASLResponseButton(label: "Reply", method: ASLMethod.questionReply, needsText: true),
+                ASLResponseButton(label: "Continue", method: ASLMethod.questionResolve, resolution: ASLResolution.continue),
+                ASLResponseButton(label: "Pause", method: ASLMethod.questionResolve, resolution: ASLResolution.pause),
+            ]
+        }
+    }
+
+    /// `asl.ResponseKindFor`: permitted actions decide; the context kind only
+    /// breaks the tie for a row that permits neither, so the refusal names the
+    /// action the operator expected.
+    static func kind(for row: ASLRow) -> ASLResponseKind {
+        if row.actions.contains(ASLMethod.questionReply) { return .live }
+        if row.actions.contains(ASLMethod.runResume) { return .paused }
+        if row.question?.contextKind == "pause" { return .paused }
+        return .live
+    }
+
+    /// `asl.ResponseGateMethod`: what a form of this kind must be permitted
+    /// to invoke before it may open at all.
+    static func gateMethod(_ kind: ASLResponseKind) -> String {
+        kind == .paused ? ASLMethod.runResume : ASLMethod.questionReply
+    }
+
+    /// `asl.QuestionIDs`: the open question IDs a row projects, which the form
+    /// navigates and which does not grow while it is open.
+    static func questionIDs(_ row: ASLRow) -> [String] {
+        guard let question = row.question else { return [] }
+        if !question.questionIDs.isEmpty { return question.questionIDs }
+        if !question.questionID.isEmpty { return [question.questionID] }
+        return []
+    }
+
+    /// `asl.BodyMatchesTarget`: a body for another plan or question means the
+    /// run moved under the form.
+    static func bodyMatches(_ body: ASLQuestionBody, target: ASLActionTarget) -> Bool {
+        if !body.planDir.isEmpty, !target.planDir.isEmpty,
+           canonicalDir(body.planDir) != canonicalDir(target.planDir) {
+            return false
+        }
+        if !target.questionID.isEmpty, !body.questionID.isEmpty, body.questionID != target.questionID {
+            return false
+        }
+        return true
+    }
+
+    /// Absolute, standardized, symlinks resolved.
+    static func canonicalDir(_ path: String) -> String {
+        let trimmed = path.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return "" }
+        return URL(fileURLWithPath: (trimmed as NSString).expandingTildeInPath)
+            .standardizedFileURL.resolvingSymlinksInPath().path
+    }
+
+    /// `RunsInput.ActionAllowed`: nil when `method` may run against `row`
+    /// now, else the fixed sentence saying why not. Availability comes only
+    /// from the capability block and ASL's own projection of the row.
+    static func refusal(row: ASLRow, method: String, view: ASLView, status: ASLStatus) -> String? {
+        switch view {
+        case .live: break
+        case .stale: return "Actions are unavailable: this snapshot is read-only"
+        case .unavailable: return "Actions are unavailable: agent-session-loop is not reachable"
+        }
+        if !status.mutationsEnabled {
+            return "Actions are unavailable: the daemon reports agent-session-loop mutations as disabled"
+        }
+        if row.actionToken.trimmingCharacters(in: .whitespaces).isEmpty {
+            return "Actions are unavailable: this run carries no action token"
+        }
+        if row.actions.contains(method) { return nil }
+        let name = ASLRefusal.methodLabel(method)
+        let label = name.prefix(1).uppercased() + name.dropFirst()
+        let reason = row.disabledReasons[method]?.trimmingCharacters(in: .whitespaces) ?? ""
+        if !reason.isEmpty { return "\(label) is unavailable: \(reason)" }
+        return "\(label) is unavailable for this run"
+    }
+
+    /// Whether a receipt says the run took the answer. Any other receipt
+    /// leaves the question open and its draft kept.
+    static func answered(_ status: String) -> Bool {
+        status == ASLOperationStatus.accepted || status == ASLOperationStatus.consumed
+    }
+
+    /// The fixed sentence for a receipt that did not take the answer.
+    static func notTakenText(_ status: String) -> String {
+        switch status {
+        case ASLOperationStatus.expired: return "The answer expired before the run took it"
+        case ASLOperationStatus.rejected: return "The run refused the answer"
+        case ASLOperationStatus.superseded: return "Another answer reached the run first"
+        default: return "The run did not say it took the answer"
+        }
+    }
+
+    /// `asl.OperationState`: a receipt status in the body-free vocabulary.
+    static func operationState(_ status: String) -> String {
+        switch status {
+        case ASLOperationStatus.accepted: return "accepted"
+        case ASLOperationStatus.consumed: return "consumed"
+        case ASLOperationStatus.expired: return "expired"
+        case ASLOperationStatus.rejected, ASLOperationStatus.superseded: return "failed"
+        default: return "submitting"
+        }
+    }
+
+    /// `asl.NewOperationID`: opaque and unique per submission.
+    static func newOperationID() -> String {
+        // SystemRandomNumberGenerator is the system CSPRNG.
+        var generator = SystemRandomNumberGenerator()
+        return "amx-" + (0..<16).map { _ in String(format: "%02x", UInt8.random(in: .min ... .max, using: &generator)) }.joined()
+    }
+}
+
+/// `tui/asl/refusal.go`: every refusal maps from a stable code to a fixed
+/// sentence, so no bridge-authored text — which may quote a question or an
+/// answer — can reach the panel, the menu, or a log.
+enum ASLRefusal {
+    /// The question the form is bound to was answered elsewhere, or its run
+    /// stopped waiting.
+    static let questionClosed = "This question is no longer open"
+
+    /// `asl.TargetChangedText`, worded for the panel.
+    static let targetChanged = "\(questionClosed): the run changed since it was selected"
+
+    /// The refusals that mean the run moved: nothing was applied.
+    static let staleCodes: Set<String> = [
+        "stale-action-token", "action-not-permitted", "no-active-run", "no-open-question",
+        "question-mismatch", "run-mismatch", "not-paused", "stale-snapshot",
+    ]
+
+    /// The refusals that report a fault rather than a moved target.
+    static let errorCodes: Set<String> = [
+        "invalid-plan", "invalid-action", "empty-text", "question-body-too-large", "missing-question-body",
+        "malformed-json", "invalid-request", "unsupported-protocol", "unknown-method", "frame-too-large",
+        "internal-error", "mutation-failed", "contract-set-mismatch",
+    ]
+
+    /// The bridge code in a daemon refusal (`<code>: <message>`), or "" for
+    /// anything that is not a known code.
+    static func code(_ error: ASLRequestError) -> String {
+        guard case let .refused(message) = error else { return "" }
+        let code = message.range(of: ": ").map { String(message[..<$0.lowerBound]) } ?? message
+        return staleCodes.contains(code) || errorCodes.contains(code) ? code : ""
+    }
+
+    /// `asl.StaleTarget`.
+    static func isStale(_ error: ASLRequestError) -> Bool {
+        staleCodes.contains(code(error))
+    }
+
+    /// `asl.RefusalText`. The bridge's own message is dropped.
+    static func text(_ error: ASLRequestError) -> String {
+        switch error {
+        case .notRunning:
+            return "The daemon is not running: nothing was sent"
+        case .unsupported:
+            return "Daemon too old to answer questions — \(MenuBuilder.restartHint)"
+        case .refused, .transport:
+            break
+        }
+        switch code(error) {
+        case "empty-text":
+            return "The answer is empty: type a reply before submitting"
+        case "question-body-too-large":
+            return "This question is too large to show here: run asl questions <plan-dir> to read it"
+        case "missing-question-body":
+            return "This question carries no readable text: run asl questions <plan-dir> to inspect it"
+        case "invalid-plan":
+            return "agent-session-loop no longer recognizes this plan directory"
+        case "mutation-failed":
+            return "agent-session-loop could not record the action; nothing was applied"
+        case "invalid-request", "invalid-action":
+            return "The daemon refused the request as malformed"
+        case "unknown-method", "unsupported-protocol":
+            return "This agent-session-loop build does not support this action"
+        case "contract-set-mismatch":
+            return "Agent Mux and agent-session-loop were built from different contract sets: update the older one"
+        case "malformed-json", "frame-too-large", "internal-error":
+            return "agent-session-loop reported an internal error"
+        default:
+            return "The action did not complete; its outcome is unknown and it was not retried"
+        }
+    }
+
+    /// Why a question body could not be read. A read applies nothing, so it
+    /// never borrows an action's "outcome is unknown" wording.
+    static func readText(_ error: ASLRequestError) -> String {
+        let prefix = "Could not load the question"
+        switch error {
+        case .notRunning: return "\(prefix): the daemon is not running"
+        case .unsupported: return text(error)
+        case .transport: return "\(prefix): agent-session-loop did not answer"
+        case .refused: break
+        }
+        switch code(error) {
+        case "question-body-too-large", "missing-question-body", "invalid-plan", "contract-set-mismatch",
+             "unknown-method", "unsupported-protocol":
+            return text(error)
+        case "malformed-json", "frame-too-large", "internal-error":
+            return "\(prefix): agent-session-loop reported an internal error"
+        default:
+            return prefix
+        }
+    }
+
+    /// Why the run could not be read when the panel opened. A read applies
+    /// nothing, and a daemon that is up but did not answer is not the same
+    /// as agent-session-loop being unreachable.
+    static func snapshotText(_ error: ASLRequestError) -> String {
+        switch error {
+        case .notRunning, .unsupported: return text(error)
+        case .refused, .transport: return readText(error)
+        }
+    }
+
+    /// `asl.MethodLabel`.
+    static func methodLabel(_ method: String) -> String {
+        switch method {
+        case ASLMethod.questionReply: return "reply"
+        case ASLMethod.questionResolve: return "closing the question"
+        case ASLMethod.runResume: return "resume"
+        case ASLMethod.runStopAfterCurrent: return "stop after current"
+        case ASLMethod.runAbort: return "abort"
+        case ASLMethod.runRedirect: return "redirect"
+        default: return method
+        }
+    }
+}
+
+extension ASLRequestError: CustomStringConvertible {
+    /// The code alone, so logging an error cannot log the bridge's message.
+    var description: String {
+        switch self {
+        case .notRunning: return "daemon not running"
+        case .unsupported: return "unsupported"
+        case .refused:
+            let code = ASLRefusal.code(self)
+            return "refused(\(code.isEmpty ? "unrecognized" : code))"
+        case .transport: return "transport"
+        }
+    }
+}
