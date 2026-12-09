@@ -118,7 +118,7 @@ func TestSelectableListFamiliesUseNormalizedRenderer(t *testing.T) {
 	t.Parallel()
 
 	files := []string{
-		"chip_picker.go", "model_overlays.go",
+		"chip_picker.go", "model_overlays_pickers.go",
 	}
 	for _, name := range files {
 		t.Run(name, func(t *testing.T) {

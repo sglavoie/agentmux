@@ -18,11 +18,23 @@ import (
 
 func readJustfile(t *testing.T) string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "..", "Justfile"))
+	root := filepath.Join("..", "..")
+	paths := []string{filepath.Join(root, "Justfile")}
+	imported, err := filepath.Glob(filepath.Join(root, "just", "*.just"))
 	if err != nil {
-		t.Fatalf("read Justfile: %v", err)
+		t.Fatalf("glob imported justfiles: %v", err)
 	}
-	return string(data)
+	paths = append(paths, imported...)
+	var all strings.Builder
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read %s: %v", path, err)
+		}
+		all.Write(data)
+		all.WriteString("\n")
+	}
+	return all.String()
 }
 
 func justfileRecipe(t *testing.T, justfile, name string) string {
