@@ -217,6 +217,7 @@ func restoreSessionActionOrigin(m Model, pending sessionactions.Pending) Model {
 		m.mode = ModeCommandPalette
 		m.commandContext = pending.Target.Context()
 		m.commandQuery = pending.Origin.PaletteQuery
+		m.resetPrompt()
 		m.commandResults = commands.PaletteResults(commandCatalog(), m, m.commandContext, m.commandQuery)
 		m.commandCursor = paletteRestoreCursor(m.commandResults, pending.Origin)
 		m.commandOffset = pending.Origin.PaletteOffset

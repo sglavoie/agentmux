@@ -30,6 +30,7 @@ import (
 
 	"github.com/sglavoie/agentmux/internal/session"
 	"github.com/sglavoie/agentmux/tui/layout"
+	"github.com/sglavoie/agentmux/tui/textedit"
 	"github.com/sglavoie/agentmux/tui/theme"
 )
 
@@ -43,9 +44,9 @@ type State struct {
 	// Title is how the form names the session.
 	Title string
 	// Draft is the text being composed.
-	Draft string
-	// Cursor is a byte offset at a grapheme boundary.
-	Cursor int
+	Draft  string
+	Cursor int // Byte offset at a grapheme boundary.
+	editor textedit.State
 	// FocusKeys says the keys half has the keyboard.
 	FocusKeys bool
 	// Screen is the tail of the agent's screen, and ScreenErr why there is

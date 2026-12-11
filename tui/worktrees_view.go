@@ -22,6 +22,7 @@ func worktreeListInput(m Model) tuiworktrees.ListInput {
 		Filtered:        m.worktreeFiltered,
 		Cursor:          m.worktreeCursor,
 		Offset:          m.worktreeOffset,
+		InputTail:       m.prompt.Tail,
 		Filter:          m.worktreeFilter,
 		FilterMode:      m.worktreeFilterMode,
 		Loading:         m.worktreeLoading,

@@ -29,6 +29,7 @@ type SearchInput struct {
 	PathRow string
 
 	Query      string
+	InputTail  int
 	SearchMode bool
 	// Loading is any search or scan in flight; Scanning is the part of it
 	// that reads the plan files themselves (the cache load and the source
@@ -100,7 +101,7 @@ func (in SearchInput) Render() string {
 	var queryBar string
 	switch {
 	case in.SearchMode:
-		queryBar = layout.QueryLine(styleSearch.Render("/"), in.Query+"█", in.Width)
+		queryBar = layout.InputLine(styleSearch.Render("/"), in.Query, in.InputTail, "█", in.Width)
 	case in.Query != "":
 		queryBar = layout.QueryLine(styleSearch.Render("/"), in.Query, in.Width)
 	default:

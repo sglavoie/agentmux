@@ -434,7 +434,7 @@ func TestASLResponseDropsAnAnswerToAnEarlierForm(t *testing.T) {
 		seq: m.aslResponse.ActionSeq, rowID: "row-reply", method: m.aslResponse.Pending.Method,
 		operationID: m.aslResponse.Pending.OperationID, status: asl.OpAccepted,
 	}
-	updated, _ = m.handleASLResponseKey(keyPress(keyEsc))
+	updated, _ = m.Update(keyPress(keyEsc))
 	m = updated.(Model)
 
 	updated, _ = m.openASLResponse()

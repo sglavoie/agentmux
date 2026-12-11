@@ -122,18 +122,8 @@ func (m *Model) applyProjectScope() tea.Cmd {
 	return cmd
 }
 
-// handleProjectSwitcherKey dispatches keys for ModeProjectSwitcher. The search
-// sub-mode owns the printable keys while it is active, which is why it is asked
-// first rather than folded into the navigation switch.
-func (m Model) handleProjectSwitcherKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	if m.projectSwitcherSearch {
-		return m.handleProjectSwitcherSearchKey(msg)
-	}
-	return m.handleProjectSwitcherNavKey(msg)
-}
-
-func (m Model) handleProjectSwitcherSearchKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
+func (m Model) handleProjectSwitcherSearchKey(input promptInput) (tea.Model, tea.Cmd) {
+	switch input.key {
 	case keyCtrlC:
 		return m, tea.Quit
 	case keyEsc, keyEnter:
@@ -142,22 +132,15 @@ func (m Model) handleProjectSwitcherSearchKey(msg tea.KeyPressMsg) (tea.Model, t
 		// second Esc still cancels the whole thing.
 		m.projectSwitcherSearch = false
 		return m, nil
-	case keyBackspace:
-		if r := []rune(m.projectSwitcherQuery); len(r) > 0 {
-			m.projectSwitcherQuery = string(r[:len(r)-1])
-			m.reselectProjectScopeAfterQuery()
-		}
-		return m, nil
 	case keyDown, keyUp:
 		delta := 1
-		if msg.String() == keyUp {
+		if input.key == keyUp {
 			delta = -1
 		}
 		m.moveProjectSwitcherCursor(delta)
 		return m, nil
 	default:
-		if t := msg.Key().Text; t != "" {
-			m.projectSwitcherQuery += t
+		if input.edit(&m.prompt, &m.projectSwitcherQuery, false) {
 			m.reselectProjectScopeAfterQuery()
 		}
 		return m, nil
@@ -183,6 +166,7 @@ func (m Model) handleProjectSwitcherNavKey(msg tea.KeyPressMsg) (tea.Model, tea.
 		return m, tea.Quit
 	case keySlash:
 		m.projectSwitcherSearch = true
+		m.resetPrompt()
 		return m, nil
 	case keyEsc, keyQ, keyProjectSwitcher:
 		m.closeProjectSwitcher()

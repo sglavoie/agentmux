@@ -17,6 +17,14 @@ Sessions then closes it. `⌘Y` in Agent Mux.app opens native Conversation Histo
 dashboard selects the attached tmux session it was opened from. An unmanaged
 source leaves the current/default selection alone.
 
+Dashboard text fields support Bash-style editing. Use `Ctrl+a` / `Ctrl+e` for
+the start / end of the line, `Ctrl+b` / `Ctrl+f` for one character, and
+`Alt+b` / `Alt+f` for one word. `Ctrl+u` cuts back to the start of the line,
+`Ctrl+k` cuts to the end, `Ctrl+w` cuts the previous whitespace-delimited
+word, and `Ctrl+y` restores the last cut in the field. Use the terminal’s Paste
+command (`⌘V` on macOS) to insert at the cursor. Single-line prompts turn
+pasted line breaks into spaces. Send drafts and ASL replies keep line breaks.
+
 The dashboard answers a small keymap. Everything else it can do is reached
 through two surfaces it opens: `a` for the row under the cursor, `:` for the
 rest. Both are browsable lists you move a cursor through rather than sheets of
@@ -69,9 +77,9 @@ says where each key went.
 - `u`: resume the exact conversation when known, otherwise relaunch the project, while the 30-second recovery
   window named on the toast is still open
 - `:`: open the command palette; it is one line per command rather than a card,
-  so more of them are on screen at once. Type to search, use `↑`/`↓`,
-  `Ctrl+j`/`Ctrl+k`, or `Ctrl+n`/`Ctrl+p` to move, `Backspace` to edit, `Enter`
-  to run, `Esc` to close, and `Ctrl+c` to quit
+  so more of them are on screen at once. Type to search. Use `↑`/`↓` or
+  `Ctrl+p`/`Ctrl+n` to select a result, `Enter` to run it, `Esc` to close,
+  and `Ctrl+c` to quit
 - `/`: edit the filter. The editor opens on the filter already on screen, so
   `Backspace` removes the last component; `Esc` restores what was committed
 - The selected session’s footer prioritizes `t answer` or `t send prompt` when

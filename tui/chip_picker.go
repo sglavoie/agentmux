@@ -111,7 +111,7 @@ func chipPickerSearchVisible(m Model) bool {
 func renderChipPickerSearch(m Model) string {
 	line := styleSearch.Render("/") + m.chipPickerQuery
 	if m.chipPickerSearchMode {
-		line += "█"
+		line = layout.InputLine(styleSearch.Render("/"), m.chipPickerQuery, m.prompt.Tail, "█", min(50, m.width-4))
 	}
 	return line
 }

@@ -95,7 +95,6 @@ const (
 	keyCtrlF  = "ctrl+f" // move down by one page in scrollable views
 	keyCtrlB  = "ctrl+b" // move up by one page in scrollable views
 	keyCtrlJ  = "ctrl+j" // move down in searchable command menus
-	keyCtrlK  = "ctrl+k" // move up in searchable command menus
 	keyCtrlN  = "ctrl+n" // move down in searchable command menus
 	keyCtrlP  = "ctrl+p" // move up in searchable command menus
 	keyCtrlS  = "ctrl+s" // submit a multi-line editor whose Enter inserts a newline

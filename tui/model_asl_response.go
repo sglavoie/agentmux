@@ -7,6 +7,7 @@ import (
 	"github.com/sglavoie/agentmux/internal/aslbridge"
 	"github.com/sglavoie/agentmux/internal/daemon/ipc"
 	"github.com/sglavoie/agentmux/tui/asl"
+	"github.com/sglavoie/agentmux/tui/textedit"
 )
 
 // aslQuestionLoadedMsg carries one deliberately fetched question body. The body
@@ -123,6 +124,7 @@ func (m Model) openASLResponse() (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) startASLQuestionFetch() tea.Cmd {
+	m.aslResponse.Editor = textedit.State{}
 	m.aslResponse.FetchSeq++
 	m.aslResponse.Fetching = true
 	m.aslResponse.Body = ""
@@ -235,12 +237,12 @@ func (m Model) handleASLQuestionLoaded(msg aslQuestionLoadedMsg) (tea.Model, tea
 	return m, nil
 }
 
-func (m Model) handleASLResponseKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+func (m Model) handleASLResponseKey(input promptInput) (tea.Model, tea.Cmd) {
 	if !m.aslResponse.Active {
 		m.mode = ModeASLRuns
 		return m, nil
 	}
-	key := msg.String()
+	key := input.key
 	switch key {
 	case keyCtrlC:
 		return m, tea.Quit
@@ -284,22 +286,16 @@ func (m Model) handleASLResponseKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	draft := string(m.aslResponse.Draft())
-	switch key {
-	case keyEnter:
-		draft += "\n"
-	case keyBackspace:
-		if runes := []rune(draft); len(runes) > 0 {
-			draft = string(runes[:len(runes)-1])
-		}
-	default:
-		text := msg.Key().Text
-		if text == "" {
-			return m, nil
-		}
-		draft += text
+	if m.aslResponse.InFlight {
+		return m, nil
 	}
-	m.aslResponse.SetDraft(aslbridge.SecretText(draft))
+	draft := string(m.aslResponse.Draft())
+	if key == keyEnter {
+		input.text = "\n"
+	}
+	if input.edit(&m.aslResponse.Editor, &draft, true) {
+		m.aslResponse.SetDraft(aslbridge.SecretText(draft))
+	}
 	return m, nil
 }
 

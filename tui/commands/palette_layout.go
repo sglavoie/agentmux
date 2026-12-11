@@ -191,7 +191,7 @@ func (in PaletteInput[M]) contextLine() string {
 }
 
 func (in PaletteInput[M]) inputLine(width int) string {
-	return layout.TruncateLeft(":"+in.Query+PaletteCursorGlyph, width, "…")
+	return layout.InputLine(":", in.Query, in.InputTail, PaletteCursorGlyph, width)
 }
 
 // detailLines is the explanation of the selected command: what running it would

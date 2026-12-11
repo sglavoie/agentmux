@@ -19,6 +19,7 @@ type SearchInput struct {
 	// ConversationScope is set only by the native browser's exact-source bridge.
 	ConversationScope string
 	Query             string
+	InputTail         int
 	SearchMode        bool
 
 	// Loading, CacheLoadInFlight, and IndexReady together decide which
@@ -127,7 +128,7 @@ func (in SearchInput) Render() string {
 	var queryBar string
 	switch {
 	case in.SearchMode:
-		queryBar = layout.QueryLine(styleSearch.Render("/"), in.Query+"█", in.Width)
+		queryBar = layout.InputLine(styleSearch.Render("/"), in.Query, in.InputTail, "█", in.Width)
 	case in.Query != "":
 		queryBar = layout.QueryLine(styleSearch.Render("/"), in.Query, in.Width)
 	default:

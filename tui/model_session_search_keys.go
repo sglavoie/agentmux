@@ -13,20 +13,9 @@ import (
 	"github.com/sglavoie/agentmux/tui/launch"
 )
 
-// handleSessionSearchKey dispatches by sub-mode: free-text input (after
-// `/`) versus navigation. Mirrors handlePickerKey's split.
-func (m Model) handleSessionSearchKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	// The operator has taken the list over; results arriving later must not
-	// move the cursor back to the conversation the view was opened on.
+func (m Model) handleSessionSearchTextKey(input promptInput) (tea.Model, tea.Cmd) {
 	m.sessionWantedKey = ""
-	if m.sessionSearchMode {
-		return m.handleSessionSearchTextKey(msg)
-	}
-	return m.handleSessionSearchNavKey(msg)
-}
-
-func (m Model) handleSessionSearchTextKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
+	switch input.key {
 	case keyCtrlC:
 		return m, tea.Quit
 	case keyEnter:
@@ -41,15 +30,8 @@ func (m Model) handleSessionSearchTextKey(msg tea.KeyPressMsg) (tea.Model, tea.C
 			return m, m.dispatchSessionSearch()
 		}
 		return m, nil
-	case keyBackspace:
-		if r := []rune(m.sessionQuery); len(r) > 0 {
-			m.sessionQuery = string(r[:len(r)-1])
-			return m, m.dispatchSessionSearch()
-		}
-		return m, nil
 	default:
-		if t := msg.Key().Text; t != "" {
-			m.sessionQuery += t
+		if input.edit(&m.prompt, &m.sessionQuery, false) {
 			return m, m.dispatchSessionSearch()
 		}
 		return m, nil
@@ -57,6 +39,7 @@ func (m Model) handleSessionSearchTextKey(msg tea.KeyPressMsg) (tea.Model, tea.C
 }
 
 func (m Model) handleSessionSearchNavKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	m.sessionWantedKey = ""
 	switch msg.String() {
 	case keyCtrlC:
 		return m, tea.Quit

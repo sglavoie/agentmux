@@ -206,7 +206,8 @@ func (m Model) handleReviewNoteKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.reviewBusy {
 		return m, nil
 	}
-	switch msg.String() {
+	input := promptKey(msg)
+	switch input.key {
 	case "esc":
 		m.mode = ModeList
 		return m, nil
@@ -220,8 +221,8 @@ func (m Model) handleReviewNoteKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		r.Note = &note
 		return m.submitReview(r)
 	}
-	if !m.reviewEditor.Input.Edit(msg.String(), max(1, m.width-8)) {
-		m.insertReviewNote(msg.Key().Text)
+	if !m.reviewEditor.Input.Edit(input.key, max(1, m.width-8)) {
+		m.insertReviewNote(input.text)
 	}
 	return m, nil
 }

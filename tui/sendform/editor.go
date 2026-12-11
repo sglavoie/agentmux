@@ -2,12 +2,11 @@ package sendform
 
 import (
 	"fmt"
-	"strings"
-	"unicode"
 
 	"github.com/rivo/uniseg"
 
 	"github.com/sglavoie/agentmux/tui/layout"
+	"github.com/sglavoie/agentmux/tui/textedit"
 )
 
 // Draft formats without its text, including inside a model or operation dump.
@@ -40,69 +39,23 @@ func (d *Drafts) Put(id, text string) {
 	d.values[id] = &text
 }
 
+// ClearDraft discards both the draft and any text the yank key could restore.
+func (s *State) ClearDraft() {
+	s.Draft, s.Cursor, s.editor = "", 0, textedit.State{}
+}
+
 // Insert treats pasted control characters as text input, never as commands.
 func (s *State) Insert(text string) {
-	text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
-	text = strings.Map(func(r rune) rune {
-		if r == '\t' {
-			return ' '
-		}
-		if r != '\n' && unicode.IsControl(r) {
-			return -1
-		}
-		return r
-	}, text)
-	s.Cursor = min(max(s.Cursor, 0), len(s.Draft))
-	s.Draft = s.Draft[:s.Cursor] + text + s.Draft[s.Cursor:]
-	s.Cursor += len(text)
+	s.editor.Tail = len(s.Draft) - min(max(s.Cursor, 0), len(s.Draft))
+	s.editor.Insert(&s.Draft, text, true)
+	s.Cursor = s.editor.Position(s.Draft)
 	s.Confirmed = false
-}
-
-func boundaries(text string) []int {
-	out := []int{0}
-	g := uniseg.NewGraphemes(text)
-	for g.Next() {
-		_, end := g.Positions()
-		out = append(out, end)
-	}
-	return out
-}
-
-func (s *State) previous() int {
-	prev := 0
-	for _, pos := range boundaries(s.Draft) {
-		if pos >= s.Cursor {
-			break
-		}
-		prev = pos
-	}
-	return prev
-}
-func (s *State) next() int {
-	for _, pos := range boundaries(s.Draft) {
-		if pos > s.Cursor {
-			return pos
-		}
-	}
-	return len(s.Draft)
 }
 
 // Edit handles only editor keys; the form owns submit, dismissal and focus.
 func (s *State) Edit(key string, width int) bool {
 	s.Cursor = min(max(s.Cursor, 0), len(s.Draft))
 	switch key {
-	case "left":
-		s.Cursor = s.previous()
-	case "right":
-		s.Cursor = s.next()
-	case "home", "ctrl+a":
-		s.Cursor = strings.LastIndex(s.Draft[:s.Cursor], "\n") + 1
-	case "end", "ctrl+e":
-		if n := strings.IndexByte(s.Draft[s.Cursor:], '\n'); n >= 0 {
-			s.Cursor += n
-		} else {
-			s.Cursor = len(s.Draft)
-		}
 	case "ctrl+home":
 		s.Cursor = 0
 	case "ctrl+end":
@@ -115,31 +68,18 @@ func (s *State) Edit(key string, width int) bool {
 		s.moveVertical(-editorLines, width)
 	case "pgdown":
 		s.moveVertical(editorLines, width)
-	case "backspace":
-		start := s.previous()
-		s.Draft = s.Draft[:start] + s.Draft[s.Cursor:]
-		s.Cursor = start
-		s.Confirmed = false
-	case "delete", "ctrl+d":
-		s.Draft = s.Draft[:s.Cursor] + s.Draft[s.next():]
-		s.Confirmed = false
-	case "ctrl+w", "alt+backspace":
-		end := s.Cursor
-		points := boundaries(s.Draft[:end])
-		i := len(points) - 1
-		for i > 0 && strings.TrimSpace(s.Draft[points[i-1]:points[i]]) == "" {
-			i--
-		}
-		for i > 0 && strings.TrimSpace(s.Draft[points[i-1]:points[i]]) != "" {
-			i--
-		}
-		s.Cursor = points[i]
-		s.Draft = s.Draft[:s.Cursor] + s.Draft[end:]
-		s.Confirmed = false
 	case "enter":
 		s.Insert("\n")
 	default:
-		return false
+		before := s.Draft
+		s.editor.Tail = len(s.Draft) - s.Cursor
+		if !s.editor.Edit(&s.Draft, key) {
+			return false
+		}
+		s.Cursor = s.editor.Position(s.Draft)
+		if s.Draft != before {
+			s.Confirmed = false
+		}
 	}
 	return true
 }
@@ -213,6 +153,6 @@ func (s *State) moveVertical(delta, width int) {
 	// A soft-wrap boundary belongs to the next row. Keep an upward move
 	// on its intended row even when that row is shorter than the source.
 	if target+1 < len(rows) && s.Cursor == rows[target+1].start && s.Cursor > row.start {
-		s.Cursor = s.previous()
+		s.Edit("left", width)
 	}
 }

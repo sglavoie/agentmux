@@ -32,6 +32,7 @@ type pickerDirProblemsMsg struct {
 type pickerDirCompletedMsg struct {
 	gen       int
 	idx       int
+	cursor    int
 	typed     string
 	completed string
 }
@@ -118,8 +119,9 @@ func (m Model) completePickerDirCmd() tea.Cmd {
 		return nil
 	}
 	gen, typed, configured := m.pickerGen, m.pickerDirValue, m.pickerSessions[idx].Directory
+	cursor := m.prompt.Position(typed)
 	return func() tea.Msg {
-		return pickerDirCompletedMsg{gen: gen, idx: idx, typed: typed, completed: launch.CompleteDirectory(configured, typed)}
+		return pickerDirCompletedMsg{gen: gen, idx: idx, typed: typed, cursor: cursor, completed: launch.CompleteDirectory(configured, typed[:cursor])}
 	}
 }
 
@@ -127,10 +129,11 @@ func (m Model) completePickerDirCmd() tea.Cmd {
 // for: same list, same project, and nothing typed since.
 func (m Model) handlePickerDirCompleted(msg pickerDirCompletedMsg) (tea.Model, tea.Cmd) {
 	if m.mode != ModePicker || !m.pickerDirMode || msg.gen != m.pickerGen ||
-		msg.idx != m.pickerDirIdx || msg.typed != m.pickerDirValue {
+		msg.idx != m.pickerDirIdx || msg.typed != m.pickerDirValue || msg.cursor != m.prompt.Position(msg.typed) {
 		return m, nil
 	}
-	m.pickerDirValue = msg.completed
+	m.pickerDirValue = msg.completed + msg.typed[msg.cursor:]
+	m.prompt.Tail = len(msg.typed) - msg.cursor
 	m.pickerDirError = ""
 	return m, nil
 }

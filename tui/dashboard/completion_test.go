@@ -274,7 +274,7 @@ func TestProjectCompletionUsesContextAndCanonicalLabels(t *testing.T) {
 		{FamilyLabel: "My Project", Account: "work", Harness: "claude", State: "bolt"},
 	}
 	var c Completion
-	c.Recompute(`@work %claude #`, nil, rows, nil, time.Minute)
+	c.Recompute(`@work %claude #`, len(`@work %claude #`), nil, rows, nil, time.Minute)
 	want := []string{"API", "My Project"}
 	if !c.Visible || !reflect.DeepEqual(c.Candidates, want) {
 		t.Fatalf("project completion = visible %v candidates %v, want %v", c.Visible, c.Candidates, want)
@@ -287,7 +287,7 @@ func TestProjectCompletionIgnoresExistingProjectSelectorInContext(t *testing.T) 
 		{FamilyLabel: "Web", Account: "work", State: "bolt"},
 	}
 	var c Completion
-	c.Recompute(`#old @work #`, nil, rows, nil, time.Minute)
+	c.Recompute(`#old @work #`, len(`#old @work #`), nil, rows, nil, time.Minute)
 	if !reflect.DeepEqual(c.Candidates, []string{"API", "Web"}) {
 		t.Fatalf("existing project selector narrowed contextual source: %v", c.Candidates)
 	}
@@ -306,7 +306,7 @@ func TestProjectCompletionInsertionQuotesAndEscapes(t *testing.T) {
 			buf := `#"`
 			rows := []session.RunningSession{{FamilyLabel: tt.label, State: "bolt"}}
 			var c Completion
-			c.Recompute(buf, nil, rows, nil, time.Minute)
+			c.Recompute(buf, len(buf), nil, rows, nil, time.Minute)
 			if !c.Visible || len(c.Candidates) != 1 {
 				t.Fatalf("setup: visible=%v candidates=%v", c.Visible, c.Candidates)
 			}

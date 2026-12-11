@@ -15,7 +15,7 @@ func TestCommandPaletteFooterHints(t *testing.T) {
 	t.Parallel()
 
 	out := stripAnsi(renderFooter(Model{mode: ModeCommandPalette, width: 100}))
-	for _, want := range []string{"ctrl+j/k", "ctrl+n/p up/down", "enter run", "esc close", "ctrl+c quit"} {
+	for _, want := range []string{"ctrl+n/p up/down", "enter run", "esc close", "ctrl+c quit"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("palette footer = %q, want %q", out, want)
 		}

@@ -265,8 +265,8 @@ func TestCommandPaletteNavigationClampsAndVisitsDisabledRows(t *testing.T) {
 	}
 	updated, _ = m.Update(tea.KeyPressMsg(tea.Key{Code: 'k', Mod: tea.ModCtrl}))
 	m = updated.(Model)
-	if m.commandCursor != 1 {
-		t.Fatalf("Ctrl+k cursor = %d, want 1", m.commandCursor)
+	if m.commandCursor != 2 || m.commandQuery != "close" {
+		t.Fatalf("Ctrl+k at the end of the query moved selection or changed text: %d, %q", m.commandCursor, m.commandQuery)
 	}
 	for i := 0; i < 10; i++ {
 		m = pressKey(m, keyDown)

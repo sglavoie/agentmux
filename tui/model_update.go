@@ -153,6 +153,9 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		theme.ObserveBackground(msg.IsDark())
 		return m, nil
 	case tea.PasteMsg:
+		if handle := m.focusedPrompt(); handle != nil {
+			return handle(promptInput{text: msg.Content})
+		}
 		if m.mode == ModeReviewNote {
 			if !m.reviewBusy {
 				m.insertReviewNote(msg.Content)

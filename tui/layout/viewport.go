@@ -35,6 +35,19 @@ func QueryLine(prompt, query string, width int) string {
 	return ClampLine(prompt+TruncateLeft(query, width-StyledWidth(prompt), "…"), width)
 }
 
+// InputLine keeps the prompt and insertion point visible as the cursor moves.
+func InputLine(prompt, value string, tail int, caret string, width int) string {
+	cursor := len(value) - min(max(tail, 0), len(value))
+	left, right := value[:cursor], value[cursor:]
+	if width <= 0 {
+		return prompt + left + caret + right
+	}
+	budget := width - StyledWidth(prompt) - Width(caret)
+	left = TruncateLeft(left, budget, "…")
+	right = Truncate(right, budget-Width(left), "…")
+	return ClampLine(prompt+left+caret+right, width)
+}
+
 // ListWindow is the slice of a flat list that fits a body of a given height,
 // plus whether scroll indicators are needed above and below it. The indicators
 // consume a row each, which is why the window is narrower than the raw height

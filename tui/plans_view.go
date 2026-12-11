@@ -18,6 +18,7 @@ func planSearchInput(m Model) tuiplans.SearchInput {
 		Height:        m.height,
 		BodyHeight:    rootBodyHeight(m),
 		PathRow:       renderPathRow("plan path", selectedPlanSearchPath(m), m.width),
+		InputTail:     m.prompt.Tail,
 		Query:         m.planQuery,
 		SearchMode:    m.planSearchMode,
 		Loading:       m.planLoading,

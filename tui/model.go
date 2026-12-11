@@ -24,6 +24,7 @@ import (
 	"github.com/sglavoie/agentmux/tui/runform"
 	"github.com/sglavoie/agentmux/tui/sendform"
 	"github.com/sglavoie/agentmux/tui/sessionactions"
+	"github.com/sglavoie/agentmux/tui/textedit"
 )
 
 // The root model's state. Construction, Init, and the Update dispatch table
@@ -32,6 +33,7 @@ import (
 
 // Model is the root Bubble Tea model for the dashboard.
 type Model struct {
+	prompt                                                textedit.State
 	reviewEditor                                          reviewEditor
 	reviewUndo                                            string
 	reviewBusy                                            bool

@@ -76,6 +76,7 @@ const (
 type PaletteInput[M any] struct {
 	Model      M
 	Query      string
+	InputTail  int
 	Results    []Command[M]
 	Cursor     int
 	Offset     int

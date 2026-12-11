@@ -83,12 +83,12 @@ func filterCandidates(all []string, prefix string) []string {
 	return out
 }
 
-// Recompute looks at text at end-caret position and updates the menu. It
+// Recompute updates the menu for the token at the cursor. It
 // closes the menu when no sigil token is active or no candidates remain,
 // preserving the current selection when it still indexes the new candidate
 // list.
-func (c *Completion) Recompute(text string, cfg *config.Config, sessions []session.RunningSession, lastActivity map[int]time.Time, idle time.Duration) {
-	sigil, prefix, from, to := tokenAtCaret(text, len(text))
+func (c *Completion) Recompute(text string, cursor int, cfg *config.Config, sessions []session.RunningSession, lastActivity map[int]time.Time, idle time.Duration) {
+	sigil, prefix, from, to := tokenAtCaret(text, cursor)
 	if sigil == 0 {
 		c.Visible = false
 		c.Candidates = nil
@@ -131,14 +131,16 @@ func (c *Completion) Cycle(delta int) {
 // Insert replaces the active token in buf with the selected candidate (sigil
 // prefix + value + trailing space) and closes the menu. Callers must reapply
 // the filter after.
-func (c *Completion) Insert(buf *string) {
+func (c *Completion) Insert(buf *string) int {
 	if !c.Visible || len(c.Candidates) == 0 {
-		return
+		return len(*buf)
 	}
 	inserted := completionSelector(c.sigil, c.Candidates[c.Selected]) + " "
 	s := *buf
 	*buf = s[:c.replaceFrom] + inserted + s[c.replaceTo:]
+	cursor := c.replaceFrom + len(inserted)
 	*c = Completion{}
+	return cursor
 }
 
 // RenderCompletion returns the floating menu lines drawn below the search

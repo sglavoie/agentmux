@@ -91,32 +91,15 @@ func (m Model) enterChipPicker(kind chipPickerKind) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// handleChipPickerKey dispatches keys for ModeChipPicker. esc/q cancel
-// without changing the filter; enter commits the highlighted row and
-// dispatches a re-search. Navigation mirrors the other overlays.
-func (m Model) handleChipPickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	if m.chipPickerSearchMode {
-		return m.handleChipPickerSearchKey(msg)
-	}
-	return m.handleChipPickerNavKey(msg)
-}
-
-func (m Model) handleChipPickerSearchKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
+func (m Model) handleChipPickerSearchKey(input promptInput) (tea.Model, tea.Cmd) {
+	switch input.key {
 	case keyCtrlC:
 		return m, tea.Quit
 	case keyEsc, keyEnter:
 		m.chipPickerSearchMode = false
 		return m, nil
-	case keyBackspace:
-		if r := []rune(m.chipPickerQuery); len(r) > 0 {
-			m.chipPickerQuery = string(r[:len(r)-1])
-			applyChipPickerQuery(&m)
-		}
-		return m, nil
 	default:
-		if t := msg.Key().Text; t != "" {
-			m.chipPickerQuery += t
+		if input.edit(&m.prompt, &m.chipPickerQuery, false) {
 			applyChipPickerQuery(&m)
 		}
 		return m, nil
@@ -129,6 +112,7 @@ func (m Model) handleChipPickerNavKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) 
 		return m, tea.Quit
 	case keySlash:
 		m.chipPickerSearchMode = true
+		m.resetPrompt()
 		return m, nil
 	case keyEsc, keyQ:
 		m.mode = chipPickerSourceMode(m)
@@ -421,6 +405,7 @@ func (m *Model) enterFilter(prefill string) tea.Cmd {
 	m.savedFilter = m.activeFilter
 	m.savedSelection = prior
 	m.filterText = prefill
+	m.resetPrompt()
 	m.activeFilter = dashboard.Parse(prefill)
 	m.mode = ModeSearch
 	cmd := m.applyActiveFilter(prior)

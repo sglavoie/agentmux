@@ -30,7 +30,7 @@ its own badge/metadata columns.
 - `s` searches past session transcripts for the highlighted project,
 - `C` chooses a **one-time profile override** for the highlighted project,
 - `d` chooses a **working directory override** for the highlighted project:
-  type a path (`tab` completes directories, `ctrl+u` clears the line) and press
+  type or paste a path (`tab` completes directories, `ctrl+u` clears the prefilled path) and press
   `enter`. A relative path starts at the project's configured directory; an
   empty line, or the configured directory itself, removes the override. The
   row then reads `(dir: …)`, and launching it, `o`, and `O` all use that

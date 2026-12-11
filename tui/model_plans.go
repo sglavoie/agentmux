@@ -117,6 +117,7 @@ func (m Model) startPlanSearchRefresh() (tea.Model, tea.Cmd) {
 // opened on, which is what esc in the prompt restores.
 func (m *Model) beginPlanQueryEdit() {
 	m.planSearchMode = true
+	m.resetPrompt()
 	m.planQuerySaved = m.planQuery
 }
 
@@ -126,17 +127,8 @@ func (m *Model) exitPlanSearch() {
 	m.planSearchMode = false
 }
 
-// handlePlanSearchKey dispatches by sub-mode: free-text input after `/`
-// versus navigation. Mirrors handleSessionSearchKey's split.
-func (m Model) handlePlanSearchKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	if m.planSearchMode {
-		return m.handlePlanSearchTextKey(msg)
-	}
-	return m.handlePlanSearchNavKey(msg)
-}
-
-func (m Model) handlePlanSearchTextKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
+func (m Model) handlePlanSearchTextKey(input promptInput) (tea.Model, tea.Cmd) {
+	switch input.key {
 	case keyCtrlC:
 		return m, tea.Quit
 	case keyEnter:
@@ -150,15 +142,8 @@ func (m Model) handlePlanSearchTextKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd)
 			return m, m.dispatchPlanSearch()
 		}
 		return m, nil
-	case keyBackspace:
-		if r := []rune(m.planQuery); len(r) > 0 {
-			m.planQuery = string(r[:len(r)-1])
-			return m, m.dispatchPlanSearch()
-		}
-		return m, nil
 	default:
-		if t := msg.Key().Text; t != "" {
-			m.planQuery += t
+		if input.edit(&m.prompt, &m.planQuery, false) {
 			return m, m.dispatchPlanSearch()
 		}
 		return m, nil

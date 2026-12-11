@@ -80,7 +80,7 @@ func renderFooter(m Model) string {
 		// which is why the shed ladder gives up the header before it.
 		lines = nil
 	case ModeCommandPalette:
-		lines = nonEmptyFooterLines(footerStyledLine(m.width, " · ", chrome.Binding("↑/↓ or ctrl+j/k or ctrl+n/p", "up/down"), chrome.Binding("enter", "run"), chrome.Binding("esc", "close"), chrome.Binding("ctrl+c", "quit")))
+		lines = nonEmptyFooterLines(footerStyledLine(m.width, " · ", chrome.Binding("↑/↓ or ctrl+n/p", "up/down"), chrome.Binding("enter", "run"), chrome.Binding("esc", "close"), chrome.Binding("ctrl+c", "quit")))
 	case ModeDetail:
 		// Inner box footer already carries the scroll position and detail
 		// keymap; the outer hint area stays blank so the dimmed dashboard

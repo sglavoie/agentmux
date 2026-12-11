@@ -173,16 +173,8 @@ func renderCompletion(m Model) string {
 	return dashboard.RenderCompletion(m.completion)
 }
 
-// recomputeCompletion looks at m.filterText at end-caret position and updates
-// m.completion.
 func (m *Model) recomputeCompletion() {
-	m.recomputeCompletionFor(m.filterText)
-}
-
-// recomputeCompletionFor is the buffer-agnostic core used by the ModeSearch
-// input, which recomputes against a candidate buffer before committing it.
-func (m *Model) recomputeCompletionFor(text string) {
-	m.completion.Recompute(text, m.cfg, m.sessions, m.lastActivity, m.idleThreshold)
+	m.completion.Recompute(m.filterText, m.prompt.Position(m.filterText), m.cfg, m.sessions, m.lastActivity, m.idleThreshold)
 }
 
 // cycleCompletion moves the popup selection by delta with wrap-around.
@@ -194,12 +186,8 @@ func (m *Model) cycleCompletion(delta int) {
 // selected candidate and closes the menu. Callers must reapply the filter
 // after.
 func (m *Model) insertCompletion() {
-	m.insertCompletionInto(&m.filterText)
-}
-
-// insertCompletionInto is the buffer-agnostic core used by insertCompletion.
-func (m *Model) insertCompletionInto(buf *string) {
-	m.completion.Insert(buf)
+	cursor := m.completion.Insert(&m.filterText)
+	m.prompt.Tail = len(m.filterText) - cursor
 }
 
 // closeCompletion hides the menu without changing the filter text.

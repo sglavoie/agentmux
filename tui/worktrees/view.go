@@ -31,6 +31,7 @@ type ListInput struct {
 	Offset   int
 
 	Filter     string
+	InputTail  int
 	FilterMode bool
 
 	Loading         bool
@@ -86,7 +87,7 @@ func (in ListInput) Render() string {
 	var filter string
 	switch {
 	case in.FilterMode:
-		filter = layout.QueryLine(styleSearch.Render("/"), in.Filter+"█", in.Width)
+		filter = layout.InputLine(styleSearch.Render("/"), in.Filter, in.InputTail, "█", in.Width)
 	case in.Filter != "":
 		filter = layout.QueryLine(styleSearch.Render("/"), in.Filter, in.Width)
 	default:

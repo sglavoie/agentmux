@@ -15,16 +15,6 @@ import (
 	"github.com/sglavoie/agentmux/tui/launch"
 )
 
-func (m Model) handlePickerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	if m.pickerDirMode {
-		return m.handlePickerDirKey(msg)
-	}
-	if m.pickerSearchMode {
-		return m.handlePickerSearchKey(msg)
-	}
-	return m.handlePickerNavKey(msg)
-}
-
 // openPickerDirPrompt opens the directory prompt on the highlighted project,
 // holding the directory it would launch in now.
 func (m Model) openPickerDirPrompt() (tea.Model, tea.Cmd) {
@@ -38,6 +28,7 @@ func (m Model) openPickerDirPrompt() (tea.Model, tea.Cmd) {
 	m.pickerDirMode = true
 	m.pickerDirIdx = origIdx
 	m.pickerDirValue = m.pickerInput().EffectiveDirectory(origIdx)
+	m.resetPrompt()
 	m.pickerDirError = ""
 	scrollPickerToCursor(&m)
 	return m, nil
@@ -46,8 +37,8 @@ func (m Model) openPickerDirPrompt() (tea.Model, tea.Cmd) {
 // handlePickerDirKey handles input while the directory prompt is open. Enter
 // keeps the prompt open on a directory a launch would refuse, so the override
 // that is saved is always one that can be launched in.
-func (m Model) handlePickerDirKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
+func (m Model) handlePickerDirKey(input promptInput) (tea.Model, tea.Cmd) {
+	switch input.key {
 	case keyCtrlC:
 		return m, tea.Quit
 	case keyEsc:
@@ -81,19 +72,8 @@ func (m Model) handlePickerDirKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		// Completion lists a directory, so it runs as a command and lands
 		// through handlePickerDirCompleted.
 		return m, m.completePickerDirCmd()
-	case keyCtrlU:
-		m.pickerDirValue = ""
-		m.pickerDirError = ""
-		return m, nil
-	case keyBackspace:
-		if r := []rune(m.pickerDirValue); len(r) > 0 {
-			m.pickerDirValue = string(r[:len(r)-1])
-			m.pickerDirError = ""
-		}
-		return m, nil
 	default:
-		if t := msg.Key().Text; t != "" {
-			m.pickerDirValue += t
+		if input.edit(&m.prompt, &m.pickerDirValue, false) {
 			m.pickerDirError = ""
 		}
 		return m, nil
@@ -113,12 +93,9 @@ func (m *Model) refreshPickerDirProblem(idx int) {
 	}
 }
 
-// handlePickerSearchKey handles input while the picker is in search mode
-// (activated by pressing `/`). Only esc, enter, and backspace have special
-// meaning; every other printable character (including j, k, space, p, P, etc.)
-// is appended to the filter buffer so the user can type freely.
-func (m Model) handlePickerSearchKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
+// handlePickerSearchKey edits the launcher filter and refreshes the selected preview.
+func (m Model) handlePickerSearchKey(input promptInput) (tea.Model, tea.Cmd) {
+	switch input.key {
 	case keyCtrlC:
 		// ctrl+c quits from every mode. The default branch below would
 		// otherwise swallow it (msg.Text is empty for ctrl combos).
@@ -137,26 +114,12 @@ func (m Model) handlePickerSearchKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.refreshPreviewForPickerCursor()
 		}
 		return m, nil
-	case keyBackspace:
-		if r := []rune(m.pickerFilter); len(r) > 0 {
-			m.pickerFilter = string(r[:len(r)-1])
-			m.pickerFilteredIdx = m.pickerFilteredIndices(m.pickerFilter)
-			m.pickerCursor = 0
-			scrollPickerToCursor(&m)
-			if cmd := m.refreshPreviewForPickerCursor(); cmd != nil {
-				return m, cmd
-			}
-		}
-		return m, nil
 	default:
-		if t := msg.Key().Text; t != "" {
-			m.pickerFilter += t
+		if input.edit(&m.prompt, &m.pickerFilter, false) {
 			m.pickerFilteredIdx = m.pickerFilteredIndices(m.pickerFilter)
 			m.pickerCursor = 0
 			scrollPickerToCursor(&m)
-			if cmd := m.refreshPreviewForPickerCursor(); cmd != nil {
-				return m, cmd
-			}
+			return m, m.refreshPreviewForPickerCursor()
 		}
 		return m, nil
 	}
@@ -185,6 +148,7 @@ func (m Model) handlePickerNavKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, commands.EditHere(m.cfg, config.DefaultConfigPath(), func(err error) tea.Msg { return commands.ActionDoneMsg{Err: err} })
 	case keySlash:
 		m.pickerSearchMode = true
+		m.resetPrompt()
 		m.pickerFilterSaved = m.pickerFilter
 		return m, nil
 	case keyEsc:

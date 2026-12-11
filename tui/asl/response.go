@@ -116,14 +116,7 @@ func responseBodyBlock(state ResponseState, width int) []string {
 	if body == "" {
 		return []string{styleDim.Render("(no question text)")}
 	}
-	var wrapped []string
-	for _, line := range strings.Split(body, "\n") {
-		if line == "" {
-			wrapped = append(wrapped, "")
-			continue
-		}
-		wrapped = append(wrapped, layout.WrapHard(line, width)...)
-	}
+	wrapped := wrapResponseText(body, width)
 	if len(wrapped) > responseBodyLines {
 		wrapped = wrapped[:responseBodyLines]
 		wrapped = append(wrapped, styleDim.Render("… run asl questions <plan-dir> for the full question"))
@@ -131,29 +124,27 @@ func responseBodyBlock(state ResponseState, width int) []string {
 	return wrapped
 }
 
+func wrapResponseText(text string, width int) []string {
+	var rows []string
+	for _, line := range strings.Split(text, "\n") {
+		rows = append(rows, layout.WrapHard(line, width)...)
+	}
+	return rows
+}
+
 // responseEditorBlock renders the operator's draft with a visible caret. The
 // draft is revealed only here for the same reason the body is.
 func responseEditorBlock(state ResponseState, width int) []string {
 	draft := state.Drafts[state.Target.QuestionID].Reveal()
-	caret := ""
+	cursor := state.Editor.Position(draft)
+	left := draft[:cursor]
 	if !state.FocusButtons {
-		caret = "▌"
+		left += "▌"
 	}
-	var lines []string
-	for _, line := range strings.Split(draft, "\n") {
-		if line == "" {
-			lines = append(lines, "")
-			continue
-		}
-		lines = append(lines, layout.WrapHard(line, width)...)
-	}
-	if len(lines) == 0 {
-		lines = []string{""}
-	}
-	lines[len(lines)-1] += caret
-	if len(lines) > responseEditorLines {
-		lines = lines[len(lines)-responseEditorLines:]
-	}
+	lines := wrapResponseText(left+draft[cursor:], width)
+	caretLine := len(wrapResponseText(left, width)) - 1
+	start := max(0, min(caretLine, len(lines)-responseEditorLines))
+	lines = lines[start:min(len(lines), start+responseEditorLines)]
 	if draft == "" && state.FocusButtons {
 		return []string{styleDim.Render("(empty)")}
 	}

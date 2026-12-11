@@ -30,6 +30,7 @@ func (m Model) pickerInput() launch.PickerInput {
 		FilteredIdx:     m.pickerFilteredIdx,
 		Cursor:          m.pickerCursor,
 		Offset:          m.pickerOffset,
+		InputTail:       m.prompt.Tail,
 		Filter:          m.pickerFilter,
 		ProfileFilter:   m.pickerProfileFilter,
 		SearchMode:      m.pickerSearchMode,

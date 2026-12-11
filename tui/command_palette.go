@@ -19,6 +19,7 @@ import (
 // fresh result set for the dashboard ':' binding.
 func (m *Model) openCommandPalette() {
 	m.commandQuery = ""
+	m.resetPrompt()
 	m.commandCursor = 0
 	m.commandOffset = 0
 	m.commandContext = captureCommandContext(*m)
@@ -31,6 +32,7 @@ func (m *Model) openCommandPalette() {
 func (m *Model) closeCommandPalette() {
 	m.mode = ModeList
 	m.commandQuery = ""
+	m.resetPrompt()
 	m.commandResults = nil
 	m.commandCursor = 0
 	m.commandOffset = 0
@@ -49,8 +51,8 @@ func (m *Model) recomputeCommandPaletteResults() {
 // handleCommandPaletteKey controls the palette state machine. Printable
 // dashboard shortcuts are query text here; only the explicit control keys
 // below navigate, close, execute, or quit.
-func (m Model) handleCommandPaletteKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
+func (m Model) handleCommandPaletteKey(input promptInput) (tea.Model, tea.Cmd) {
+	switch input.key {
 	case keyCtrlC:
 		return m, tea.Quit
 
@@ -77,16 +79,7 @@ func (m Model) handleCommandPaletteKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd)
 		m.closeCommandPalette()
 		return candidate.Run(m, ctx)
 
-	case keyBackspace:
-		runes := []rune(m.commandQuery)
-		if len(runes) == 0 {
-			return m, nil
-		}
-		m.commandQuery = string(runes[:len(runes)-1])
-		m.recomputeCommandPaletteResults()
-		return m, nil
-
-	case keyUp, keyCtrlK, keyCtrlP:
+	case keyUp, keyCtrlP:
 		m.commandCursor = commandPaletteInput(m).MoveCursor(-1)
 		scrollCommandPaletteToCursor(&m)
 		return m, nil
@@ -97,8 +90,7 @@ func (m Model) handleCommandPaletteKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd)
 		return m, nil
 
 	default:
-		if text := msg.Key().Text; text != "" {
-			m.commandQuery += text
+		if input.edit(&m.prompt, &m.commandQuery, false) {
 			m.recomputeCommandPaletteResults()
 		}
 		return m, nil
@@ -117,6 +109,7 @@ func (m Model) handleCommandPaletteKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd)
 func commandPaletteInput(m Model) commands.PaletteInput[Model] {
 	return commands.PaletteInput[Model]{
 		Model:      m,
+		InputTail:  m.prompt.Tail,
 		Query:      m.commandQuery,
 		Results:    m.commandResults,
 		Cursor:     m.commandCursor,

@@ -45,6 +45,7 @@ type PickerInput struct {
 	Cursor        int
 	Offset        int
 	Filter        string
+	InputTail     int
 	ProfileFilter string
 	SearchMode    bool
 	// DirMode is true while the directory prompt is open; DirValue is what
@@ -166,10 +167,10 @@ func (in PickerInput) RenderList(height int) string {
 		if width > 0 {
 			width -= layout.StyledWidth(problem)
 		}
-		prompt := layout.QueryLine(styleSearch.Render("dir: "), in.DirValue+"█", width) + problem
+		prompt := layout.InputLine(styleSearch.Render("dir: "), in.DirValue, in.InputTail, "█", width) + problem
 		sb.WriteString(layout.ClampLine(prompt, in.Width) + "\n\n")
 	case in.SearchMode:
-		sb.WriteString(layout.QueryLine(styleSearch.Render("/"), in.Filter+"█", in.Width) + "\n\n")
+		sb.WriteString(layout.InputLine(styleSearch.Render("/"), in.Filter, in.InputTail, "█", in.Width) + "\n\n")
 	case in.Filter != "":
 		sb.WriteString(layout.QueryLine(styleSearch.Render("/"), in.Filter, in.Width) + "\n\n")
 	default:

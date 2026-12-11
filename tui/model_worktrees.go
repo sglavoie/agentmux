@@ -129,9 +129,6 @@ func (m *Model) restoreWorktreeSelection() {
 }
 
 func (m Model) handleWorktreesKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	if m.worktreeFilterMode {
-		return m.handleWorktreeFilterKey(msg)
-	}
 	switch msg.String() {
 	case keyCtrlC:
 		return m, tea.Quit
@@ -149,6 +146,7 @@ func (m Model) handleWorktreesKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case keySlash:
 		m.worktreeFilterMode = true
+		m.resetPrompt()
 		m.worktreeFilterSaved = m.worktreeFilter
 		return m, nil
 	case keyQuestion:
@@ -204,8 +202,8 @@ func (m Model) handleWorktreesKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) handleWorktreeFilterKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
+func (m Model) handleWorktreeFilterKey(input promptInput) (tea.Model, tea.Cmd) {
+	switch input.key {
 	case keyCtrlC:
 		return m, tea.Quit
 	case keyEsc:
@@ -220,16 +218,8 @@ func (m Model) handleWorktreeFilterKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd)
 	case keyEnter:
 		m.worktreeFilterMode = false
 		return m, nil
-	case keyBackspace:
-		if runes := []rune(m.worktreeFilter); len(runes) > 0 {
-			m.worktreeFilter = string(runes[:len(runes)-1])
-			m.captureWorktreeSelection()
-			m.reapplyWorktreeFilter()
-		}
-		return m, nil
 	default:
-		if text := msg.Key().Text; text != "" {
-			m.worktreeFilter += text
+		if input.edit(&m.prompt, &m.worktreeFilter, false) {
 			m.captureWorktreeSelection()
 			m.reapplyWorktreeFilter()
 		}

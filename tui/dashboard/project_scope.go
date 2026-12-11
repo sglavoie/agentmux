@@ -169,6 +169,7 @@ type ProjectSwitcherInput struct {
 	Width     int
 	Height    int
 	Query     string
+	InputTail int
 	Searching bool
 	// Applied is the project selector currently on the dashboard filter, which
 	// is what the ● marker reports. It is independent of the cursor: the row the
@@ -212,7 +213,7 @@ func RenderProjectSwitcher(in ProjectSwitcherInput) ProjectSwitcherRender {
 	if in.Searching || in.Query != "" {
 		line := styleDim.Render("/") + in.Query
 		if in.Searching {
-			line += "█"
+			line = layout.InputLine(styleDim.Render("/"), in.Query, in.InputTail, "█", width)
 		}
 		sb.WriteString(layout.StyledTruncate(line, width, "…"))
 		sb.WriteByte('\n')

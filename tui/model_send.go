@@ -54,7 +54,8 @@ func (m Model) handleSendKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.mode = ModeList
 		return m, nil
 	}
-	key := msg.String()
+	input := promptKey(msg)
+	key := input.key
 	switch key {
 	case keyCtrlC:
 		return m, tea.Quit
@@ -72,7 +73,7 @@ func (m Model) handleSendKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.send.FocusKeys = !m.send.FocusKeys
 		return m, nil
 	case "ctrl+x":
-		m.send.Draft, m.send.Cursor = "", 0
+		m.send.ClearDraft()
 		m.sendDrafts.Put(string(m.send.Target.RuntimeSessionID), "")
 		m.send.Confirmed = false
 		return m, nil
@@ -90,8 +91,8 @@ func (m Model) handleSendKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	if !m.send.Edit(key, sendform.Width(m.width)) {
-		m.send.Insert(msg.Key().Text)
+	if !m.send.Edit(key, sendform.Width(m.width)) && input.text != "" {
+		m.send.Insert(input.text)
 	}
 
 	return m, nil

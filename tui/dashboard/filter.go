@@ -267,6 +267,9 @@ func tokenAtCaret(input string, caretPos int) (sigil byte, prefix string, replac
 				return 0, "", tok.start, tok.end
 			}
 			prefixEnd := caretPos
+			if prefixEnd < tok.start+2 {
+				return 0, "", tok.start, tok.end
+			}
 			if tok.valid && prefixEnd == tok.end && prefixEnd > tok.start+2 && input[prefixEnd-1] == '"' {
 				prefixEnd--
 			}

@@ -82,6 +82,7 @@ func projectSwitcherInput(m Model) dashboard.ProjectSwitcherInput {
 		Offset:    m.projectSwitcherOffset,
 		Width:     projectSwitcherContentWidth(m),
 		Height:    projectSwitcherVisibleHeight(m),
+		InputTail: m.prompt.Tail,
 		Query:     m.projectSwitcherQuery,
 		Searching: m.projectSwitcherSearch,
 		Applied:   m.activeFilter.Project,

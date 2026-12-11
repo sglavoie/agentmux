@@ -14,15 +14,16 @@ import (
 
 // handleKey dispatches key events by current mode.
 func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if handle := m.focusedPrompt(); handle != nil {
+		return handle(promptKey(msg))
+	}
 	switch m.mode {
 	case ModeFlightLog:
 		return m.handleFlightLogKey(msg)
-	case ModeSearch:
-		return m.handleSearchKey(msg)
 	case ModeConfirm:
 		return m.handleConfirmKey(msg)
 	case ModePicker:
-		return m.handlePickerKey(msg)
+		return m.handlePickerNavKey(msg)
 	case ModeConfigPicker:
 		return m.handleConfigPickerKey(msg)
 	case ModeHelp:
@@ -32,13 +33,11 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case ModeActions:
 		return m.handleActionsKey(msg)
 	case ModeSessionSearch:
-		return m.handleSessionSearchKey(msg)
+		return m.handleSessionSearchNavKey(msg)
 	case ModePlanSearch:
-		return m.handlePlanSearchKey(msg)
+		return m.handlePlanSearchNavKey(msg)
 	case ModePlanView:
 		return m.handlePlanViewKey(msg)
-	case ModeCommandPalette:
-		return m.handleCommandPaletteKey(msg)
 	case ModeSessionView:
 		return m.handleSessionViewKey(msg)
 	case ModeMessageDetail:
@@ -47,8 +46,6 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleWorktreesKey(msg)
 	case ModeASLRuns:
 		return m.handleASLRunsKey(msg)
-	case ModeASLResponse:
-		return m.handleASLResponseKey(msg)
 	case ModeReviewNote:
 		return m.handleReviewNoteKey(msg)
 	case ModeSend:
@@ -60,9 +57,9 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case ModeDeleteChoice:
 		return m.handleDeleteChoiceKey(msg)
 	case ModeChipPicker:
-		return m.handleChipPickerKey(msg)
+		return m.handleChipPickerNavKey(msg)
 	case ModeProjectSwitcher:
-		return m.handleProjectSwitcherKey(msg)
+		return m.handleProjectSwitcherNavKey(msg)
 	case ModeFeedback:
 		return m.handleFeedbackKey(msg)
 	case ModeHealth:
@@ -72,8 +69,8 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 }
 
-func (m Model) handleSearchKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	key := msg.String()
+func (m Model) handleSearchKey(input promptInput) (tea.Model, tea.Cmd) {
+	key := input.key
 	if m.completion.Visible {
 		switch key {
 		case keyEsc:
@@ -135,17 +132,13 @@ func (m Model) handleSearchKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		scrollListToCursor(&m)
 		cmd = m.refreshPreviewForCursor()
 
-	case keyBackspace:
-		if r := []rune(m.filterText); len(r) > 0 {
-			m.filterText = string(r[:len(r)-1])
-		}
-		cmd = m.reapplyFilterLive()
-		m.recomputeCompletion()
-
 	default:
-		if t := msg.Key().Text; t != "" {
-			m.filterText += t
+		oldCursor := m.prompt.Tail
+		changed := input.edit(&m.prompt, &m.filterText, false)
+		if changed {
 			cmd = m.reapplyFilterLive()
+		}
+		if changed || m.prompt.Tail != oldCursor {
 			m.recomputeCompletion()
 		}
 	}

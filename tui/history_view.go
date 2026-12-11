@@ -113,6 +113,7 @@ func historySearchInput(m Model) history.SearchInput {
 		Results:           m.sessionResults,
 		Cursor:            m.sessionCursor,
 		Offset:            m.sessionOffset,
+		InputTail:         m.prompt.Tail,
 		Query:             m.sessionQuery,
 		ConversationScope: m.historyConversation,
 		SearchMode:        m.sessionSearchMode,

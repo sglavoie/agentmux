@@ -161,6 +161,7 @@ func (m Model) enterSessionSearchForProject(project string) (tea.Model, tea.Cmd)
 // query it opened on, which is what esc in the prompt restores.
 func (m *Model) beginSessionQueryEdit() {
 	m.sessionSearchMode = true
+	m.resetPrompt()
 	m.sessionQuerySaved = m.sessionQuery
 }
 

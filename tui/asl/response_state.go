@@ -10,6 +10,7 @@ import (
 	"fmt"
 
 	"github.com/sglavoie/agentmux/internal/aslbridge"
+	"github.com/sglavoie/agentmux/tui/textedit"
 )
 
 // ActionTarget is the identity a response form or confirmation overlay is bound
@@ -77,6 +78,7 @@ type PendingSubmission struct {
 // editing a draft, submitting, advancing — from there. The redaction contract
 // below is what keeps that exposure safe.
 type ResponseState struct {
+	Editor       textedit.State
 	Active       bool
 	Kind         ResponseKind
 	Target       ActionTarget
