@@ -75,7 +75,9 @@ extension WorkspaceWindowController {
         let key: AttentionCycler.Key?
         switch pane {
         case let .session(encoded): key = WorkspaceRestoration.Place(encoded: encoded)?.sessionKey
-        case let .utility(view): key = view.besideRuntimeSessionID.map { .embedded($0) }
+        case let .utility(saved):
+            let view = views.view(saved.id) ?? saved
+            key = view.besideRuntimeSessionID.map { .embedded($0) }
         case .review, .empty: key = nil
         }
         guard let key, state.row(key) != nil else { return true }

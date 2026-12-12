@@ -38,7 +38,7 @@ final class WorkspaceViewsWindowTests: XCTestCase {
         })
     }
 
-    func testSessionsAreDraggedWithinTheirProjectAndTerminalsWithinTheirSession() throws {
+    func testDraggingSessionsAndTerminalsInTheSidebar() throws {
         app.store.apply(snapshot: F.snapshot(sessions))
         let (work, personal) = (F.runtimeID(1), F.runtimeID(2))
         workspace.select(.embedded(personal), focus: true)
@@ -55,7 +55,7 @@ final class WorkspaceViewsWindowTests: XCTestCase {
         let top = try sessionIndex(personal)
         XCTAssertEqual(try sessionIndex(work), top + 3)
         XCTAssertEqual(workspace.dropSlots(forItemAt: top), [top, top + 3, top + 4])
-        XCTAssertEqual(workspace.dropSlots(forItemAt: top + 1), [top + 1, top + 2, top + 3])
+        XCTAssertEqual(workspace.dropSlots(forItemAt: top + 1), [top + 1, top + 2, top + 3, top + 4, top + 6])
         XCTAssertTrue(workspace.dropSlots(forItemAt: 1).isEmpty, "the Dashboard stays where it is")
         XCTAssertTrue(workspace.dropSlots(forItemAt: top - 1).isEmpty, "a project line is not dragged")
         XCTAssertNotNil(workspace.tableView(workspace.sidebar, pasteboardWriterForRow: top))
@@ -82,12 +82,16 @@ final class WorkspaceViewsWindowTests: XCTestCase {
         app.store.apply(snapshot: F.snapshot(sessions + [F.tmux(3, project: "api", profile: "alpha", icon: "stop")]))
         XCTAssertEqual(workspace.state.rows.map(\.embeddedRuntimeSessionID), [work, personal, F.runtimeID(3), F.runtimeID(4)])
 
-        XCTAssertFalse(workspace.moveItem(at: top + 3, to: top + 5), "a terminal does not leave its session")
+        XCTAssertFalse(workspace.moveItem(at: top + 3, to: top), "a terminal cannot go above a project’s first session")
         XCTAssertTrue(workspace.moveItem(at: top + 3, to: top + 2))
         XCTAssertEqual(workspace.views.terminals(beside: personal).map(\.id), [second, first])
         XCTAssertEqual(try index(ofView: second), top + 2)
         XCTAssertTrue(workspace.moveItem(at: top + 2, to: top + 4))
         XCTAssertEqual(workspace.views.terminals(beside: personal).map(\.id), [first, second])
+        XCTAssertTrue(workspace.moveItem(at: top + 3, to: top + 1))
+        XCTAssertEqual(workspace.views.terminals(beside: work).map(\.id), [second])
+        XCTAssertEqual(workspace.views.terminals(beside: personal).map(\.id), [first])
+        XCTAssertEqual(workspace.viewSelection, second)
         XCTAssertEqual(app.orders.count, ordersBeforeDragging.count + 1, "moving a terminal changes no session order")
     }
 

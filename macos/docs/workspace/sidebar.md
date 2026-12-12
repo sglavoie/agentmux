@@ -126,11 +126,13 @@ layout, ordering, pinning, colors, icons, and naming.
   `WorkspaceOrder`, kept in the `amxWorkspaceSessionOrder` preference, and a
   session launched later follows the dragged ones. Dragging other sessions
   preserves the saved places of those temporarily needing attention. A terminal
-  beside a session drags among that session's terminals in the regular layout
-  (`WorkspaceViews.moveTerminal`); its tab's right-click menu offers Move Left
-  and Move Right in compact mode. Terminal order lasts for as long as the app
-  runs. `dropSlots(forItemAt:)` is the whole rule:
-  sessions stay within their current project, state, or branch group; Compact
+  can move within its session or to another session, including an empty row.
+  In compact mode, drag the tab to the left or right half of another tab
+  to insert it on that side. In the regular layout, drop above or below a
+  terminal, or onto a session to append it. The shell keeps running through
+  the move. The compact tab menu also offers Move Left and Move Right.
+  Terminal order lasts for as long as the app runs.
+  Sessions stay within their current project, state, or branch group; Compact
   list permits ordering across projects. Filtered-out sessions keep their saved
   positions. Session dragging is available in Manual order; attached terminals
   can still be reordered in either sort. Headings never move.

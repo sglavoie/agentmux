@@ -203,7 +203,7 @@ final class WorkspaceViewsModelTests: XCTestCase {
         XCTAssertEqual(views.nextShell(in: "/home").id, "shell:/home#4", "a number is not reused while a later one is open")
     }
 
-    func testATerminalMovesOnlyAmongTheOnesBesideItsSession() {
+    func testMovingTerminalsValidatesTheDestinationAndPreservesIdentity() throws {
         var views = WorkspaceViews()
         let (a, b) = (F.runtimeID(1), F.runtimeID(2))
         let a1 = views.openTerminal(beside: a).id
@@ -222,8 +222,17 @@ final class WorkspaceViewsModelTests: XCTestCase {
         views.moveTerminal(a1, before: b1)
         views.moveTerminal("dashboard", before: a1)
         views.moveTerminal(a1, before: a1)
-        XCTAssertEqual(views, before, "a terminal never leaves its session, and no other view moves")
-        XCTAssertEqual(views.terminals(beside: b).map(\.id), [b1])
+        XCTAssertEqual(views, before, "invalid anchors and non-terminal sources do not move")
+        views.name(a3, "OMS")
+        views.moveTerminal(a3, beside: b, before: b1)
+        XCTAssertEqual(views.terminals(beside: b).map(\.id), [a3, b1])
+        let moved = try XCTUnwrap(views.view(a3))
+        XCTAssertEqual(moved.displayName, "OMS")
+        XCTAssertEqual(moved.arguments, ["workspace-view", "session-shell", b])
+        XCTAssertEqual(try JSONDecoder().decode(WorkspaceUtilityView.self, from: JSONEncoder().encode(moved)), moved)
+        let new = views.openTerminal(beside: a)
+        XCTAssertNotEqual(new.id, a3, "a moved terminal still owns its original surface ID")
+        XCTAssertEqual(views.terminals(beside: a).map(\.id), [a2, a1, new.id])
     }
 
     func testALaunchGoesToTmuxAndReportsItsRuntimeSession() {

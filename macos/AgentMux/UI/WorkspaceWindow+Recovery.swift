@@ -77,7 +77,8 @@ extension WorkspaceWindowController {
         case .empty: return nil
         case let .session(encoded):
             return WorkspaceRestoration.Place(encoded: encoded)?.sessionKey.map(Place.session)
-        case let .utility(view):
+        case let .utility(saved):
+            let view = views.view(saved.id) ?? saved
             guard !view.isOverlay else { return nil }
             if let id = view.besideRuntimeSessionID {
                 guard state.row(.embedded(id)) != nil, closing[id] == nil else { return nil }

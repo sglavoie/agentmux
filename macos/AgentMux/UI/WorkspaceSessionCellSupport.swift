@@ -81,6 +81,8 @@ final class WorkspaceCompactTerminalButton: NSView {
     var onSelect: (() -> Void)?
     var onClose: (() -> Void)?
     var onMenu: (() -> NSMenu?)?
+    weak var dragSource: NSDraggingSource?
+    private var mouseDownPoint: NSPoint?
     var isCurrent = false {
         didSet { needsDisplay = true }
     }
@@ -155,7 +157,29 @@ final class WorkspaceCompactTerminalButton: NSView {
 
     func performClick(_ sender: Any?) { onSelect?() }
 
-    override func mouseDown(with event: NSEvent) { onSelect?() }
+    override func mouseDown(with event: NSEvent) { mouseDownPoint = event.locationInWindow }
+
+    override func mouseUp(with event: NSEvent) {
+        guard mouseDownPoint != nil else { return }
+        mouseDownPoint = nil
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { onSelect?() }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let start = mouseDownPoint, let dragSource else { return }
+        let point = event.locationInWindow
+        guard hypot(point.x - start.x, point.y - start.y) >= 4,
+              let bitmap = bitmapImageRepForCachingDisplay(in: bounds) else { return }
+        mouseDownPoint = nil
+        cacheDisplay(in: bounds, to: bitmap)
+        let image = NSImage(size: bounds.size)
+        image.addRepresentation(bitmap)
+        let writer = NSPasteboardItem()
+        writer.setString(terminalID, forType: WorkspaceWindowController.dragType)
+        let item = NSDraggingItem(pasteboardWriter: writer)
+        item.setDraggingFrame(bounds, contents: image)
+        beginDraggingSession(with: [item], event: event, source: dragSource)
+    }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         let local = convert(point, from: superview)

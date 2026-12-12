@@ -8,6 +8,24 @@ class WorkspaceSidebarView: NSTableView {
     var onPeek: (() -> Void)?
     var onWidthChanged: (() -> Void)?
     var isSessionRow: ((Int) -> Bool)?
+    private let terminalDropMarker = NSBox()
+
+    func showTerminalDropMarker(_ frame: NSRect?) {
+        guard let frame else {
+            terminalDropMarker.removeFromSuperview()
+            return
+        }
+        terminalDropMarker.boxType = .custom
+        terminalDropMarker.borderType = .noBorder
+        terminalDropMarker.fillColor = .controlAccentColor
+        terminalDropMarker.frame = frame
+        addSubview(terminalDropMarker, positioned: .above, relativeTo: nil)
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        showTerminalDropMarker(nil)
+        super.draggingExited(sender)
+    }
 
     override func frameOfCell(atColumn column: Int, row: Int) -> NSRect {
         let frame = super.frameOfCell(atColumn: column, row: row)

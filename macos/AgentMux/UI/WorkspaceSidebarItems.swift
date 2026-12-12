@@ -113,8 +113,17 @@ enum WorkspaceSidebarItem: Equatable {
         return group.pinned || group.needsAttention || group.isFlat
     }
 
-    /// A session can move only among its project's sessions; a utility view
-    /// beside a session can move only among that session's views.
+    /// The owner of a terminal inserted immediately after this line.
+    var terminalSlotOwner: String? {
+        switch self {
+        case let .row(row): return row.embeddedRuntimeSessionID
+        case let .view(view): return view.besideRuntimeSessionID
+        default: return nil
+        }
+    }
+
+    /// Sessions move within their group. Terminals can follow a session
+    /// header or any of its terminal rows.
     static func dropSlots(forItemAt index: Int, in items: [Self]) -> [Int] {
         guard items.indices.contains(index) else { return [] }
         switch items[index] {
@@ -132,12 +141,8 @@ enum WorkspaceSidebarItem: Equatable {
             } ?? items.count
             return (group + 1 ..< end).filter { if case .row = items[$0] { return true } else { return false } } + [end]
         case let .view(view):
-            guard view.besideRuntimeSessionID != nil,
-                  let session = items[..<index].lastIndex(where: { if case .view = $0 { return false } else { return true } }),
-                  case let .row(row) = items[session], row.embeddedRuntimeSessionID == view.besideRuntimeSessionID
-            else { return [] }
-            let end = items[(session + 1)...].firstIndex { if case .view = $0 { return false } else { return true } } ?? items.count
-            return Array(session + 1 ... end)
+            guard view.besideRuntimeSessionID != nil else { return [] }
+            return items.indices.compactMap { items[$0].terminalSlotOwner == nil ? nil : $0 + 1 }
         }
     }
 
@@ -146,6 +151,7 @@ enum WorkspaceSidebarItem: Equatable {
     static func dropSlot(forItemAt index: Int, proposed: Int, in items: [Self]) -> Int? {
         let slots = dropSlots(forItemAt: index, in: items)
         guard let first = slots.first, proposed >= first, let slot = slots.first(where: { $0 >= proposed }) else { return nil }
+        if case .view = items[index], slot != proposed { return nil }
         let after = slots.first { $0 > index }
         return slot == index || slot == after ? nil : slot
     }

@@ -250,6 +250,55 @@ extension WorkspaceWindowTests {
         XCTAssertTrue(expanded.compactTerminalButtons.isEmpty)
     }
 
+    func testCompactTerminalDropsFollowTabEdgesAndKeepTheRunningSurface() throws {
+        app.store.apply(snapshot: F.snapshot(sessions))
+        workspace.setCompactSidebar(true)
+        let source = try row("api", "work")
+        let destination = try row("web", "work")
+        workspace.activate(source)
+        XCTAssertTrue(workspace.openTerminalBesideSession())
+        XCTAssertTrue(workspace.openTerminalBesideSession())
+        let terminals = workspace.views.terminals(beside: source.embeddedRuntimeSessionID)
+        let (first, second) = (terminals[0].id, terminals[1].id)
+        let surface = try XCTUnwrap(workspace.utilityTerminalView(for: second))
+
+        func drop(_ id: String, in session: WorkspaceRow, tab: Int?, trailing: Bool = false) throws {
+            let line = try index(of: session.key)
+            let table = workspace.sidebar
+            let cell = try XCTUnwrap(table.view(atColumn: 0, row: line, makeIfNecessary: true) as? WorkspaceRowCellView)
+            workspace.window.layoutIfNeeded()
+            let x: CGFloat
+            if let tab {
+                let button = cell.compactTerminalButtons[tab]
+                let frame = button.convert(button.bounds, to: table)
+                x = trailing ? frame.maxX - 1 : frame.minX + 1
+            } else { x = table.rect(ofRow: line).midX }
+            let point = NSPoint(x: x, y: table.rect(ofRow: line).midY)
+            let target = try XCTUnwrap(workspace.terminalDrop(at: point))
+            XCTAssertEqual(target.row, line)
+            XCTAssertEqual(target.marker != nil, tab != nil)
+            let view = try XCTUnwrap(workspace.views.view(id))
+            let from = try XCTUnwrap(workspace.items.firstIndex(of: .view(view)))
+            XCTAssertTrue(workspace.moveItem(at: from, to: target.slot))
+        }
+
+        try drop(second, in: source, tab: 0)
+        XCTAssertEqual(workspace.views.terminals(beside: source.embeddedRuntimeSessionID).map(\.id), [second, first])
+        try drop(second, in: source, tab: 1, trailing: true)
+        try drop(second, in: destination, tab: nil)
+        try drop(first, in: destination, tab: 0)
+        XCTAssertEqual(workspace.views.terminals(beside: destination.embeddedRuntimeSessionID).map(\.id), [first, second])
+        XCTAssertTrue(workspace.views.terminals(beside: source.embeddedRuntimeSessionID).isEmpty)
+        XCTAssertEqual(workspace.viewSelection, second)
+        XCTAssertEqual(workspace.shownSessionRow?.key, destination.key)
+        XCTAssertNil(workspace.groupFocus[source.key.runtimeSessionID])
+        XCTAssertEqual(workspace.groupFocus[destination.key.runtimeSessionID], second)
+        app.store.apply(snapshot: F.snapshot([sessions[2]]))
+        XCTAssertTrue(workspace.utilityTerminalView(for: second) === surface)
+        app.store.apply(snapshot: F.snapshot([]))
+        XCTAssertNil(workspace.utilityTerminalView(for: second))
+    }
+
     /// Each session group keeps a bar beside the line it last had focus on,
     /// harness or terminal, after the operator switches to another session.
     func testSessionGroupsKeepAFocusHintOnTheirLastFocusedLine() throws {
@@ -329,10 +378,17 @@ extension WorkspaceWindowTests {
                     let close = button.closeButton
                     let closePoint = close.convert(NSPoint(x: close.bounds.midX, y: close.bounds.midY), to: root.superview)
                     XCTAssertTrue(root.hitTest(closePoint) === close, "Close button must remain reachable")
-                    let down = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
-                        windowNumber: workspace.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+                    func mouse(_ type: NSEvent.EventType) throws -> NSEvent {
+                        try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0,
+                            windowNumber: workspace.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+                    }
                     // Route through the window hierarchy, without requiring the test app to be active.
-                    if hit === button { hit?.mouseDown(with: down) }
+                    XCTAssertTrue(button.dragSource === workspace)
+                    if hit === button {
+                        hit?.mouseDown(with: try mouse(.leftMouseDown))
+                        XCTAssertNil(workspace.viewSelection, "a potential drag leaves selection in place")
+                        hit?.mouseUp(with: try mouse(.leftMouseUp))
+                    }
                     XCTAssertEqual(workspace.viewSelection, terminal.id)
                     XCTAssertTrue(workspace.window.firstResponder === workspace.utilityTerminalView(for: terminal.id))
                 }

@@ -41,9 +41,8 @@ import os
 /// own on its line.
 ///
 /// A session's row can be dragged to another place among its project's
-/// sessions, and takes its terminals with it; a terminal can be dragged among
-/// the ones beside its session. Nothing is dragged out of its project or its
-/// session, and the Workspace section stays as it is.
+/// sessions, and takes its terminals with it. Terminals can also be dragged
+/// individually to a new position in the same session or another session.
 ///
 /// A session can be pinned from its line's right-click menu or the Session
 /// menu. The pinned ones are listed first, under a Pinned line above every

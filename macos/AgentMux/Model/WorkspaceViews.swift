@@ -83,6 +83,8 @@ struct WorkspaceUtilityView: Equatable, Codable {
     /// Optional so layouts saved before terminal naming still decode.
     var name: String? = nil
     var historyQuery: String? = nil
+    /// A moved terminal keeps its original target and ordinal as its surface ID.
+    var movedBeside: String? = nil
 
     var canName: Bool { kind == .terminal || kind == .shell }
     var displayName: String { name.flatMap { $0.isEmpty ? nil : $0 } ?? title }
@@ -94,15 +96,15 @@ struct WorkspaceUtilityView: Equatable, Codable {
         return ordinal == 0 ? "\(kind.rawValue):\(target)" : "\(kind.rawValue):\(target)#\(ordinal)"
     }
 
-    /// The runtime session a terminal was opened beside; nil for every other
-    /// kind.
-    var besideRuntimeSessionID: String? { kind == .terminal ? target : nil }
+    /// The session that currently owns this terminal in the workspace.
+    var besideRuntimeSessionID: String? { kind == .terminal ? movedBeside ?? target : nil }
 
     /// The runtime session the view is about: the one a terminal is beside,
     /// a pager reads, or a picker edits. Nil for every other kind.
     var aboutRuntimeSessionID: String? {
         switch kind {
-        case .terminal, .pager, .iconPicker, .colorPicker: return target
+        case .terminal: return besideRuntimeSessionID
+        case .pager, .iconPicker, .colorPicker: return target
         case .dashboard, .overview, .shell, .editor, .history, .keybindings, .setup: return nil
         }
     }
@@ -137,7 +139,7 @@ struct WorkspaceUtilityView: Equatable, Codable {
         case .shell: return ["workspace-view", "shell", target]
         case .editor: return ["workspace-view", "edit", target]
         case .pager: return ["workspace-view", "pager", target]
-        case .terminal: return ["workspace-view", "session-shell", target]
+        case .terminal: return ["workspace-view", "session-shell", movedBeside ?? target]
         case .history:
             var args = ["workspace-view", "history"]
             if let historyQuery, !historyQuery.isEmpty { args += ["--query", historyQuery] }
@@ -379,21 +381,22 @@ struct WorkspaceViews: Equatable {
 
     /// Lists one more terminal beside a session, after the ones it has.
     mutating func openTerminal(beside runtimeSessionID: String) -> WorkspaceUtilityView {
-        let ordinal = (terminals(beside: runtimeSessionID).map(\.ordinal).max() ?? 0) + 1
+        let reserved = opened.filter { $0.kind == .terminal && ($0.target == runtimeSessionID || $0.besideRuntimeSessionID == runtimeSessionID) }
+        let ordinal = (reserved.map(\.ordinal).max() ?? 0) + 1
         return open(WorkspaceUtilityView(
             kind: .terminal, target: runtimeSessionID,
             title: ordinal == 1 ? "Terminal" : "Terminal \(ordinal)", ordinal: ordinal
         ))
     }
 
-    /// Moves a terminal among the ones beside its session: to before
-    /// `other`, or after the last of them when nil. It never leaves its
-    /// session.
-    mutating func moveTerminal(_ id: String, before other: String?) {
+    /// Inserts before a sibling, or at the end of the destination session.
+    mutating func moveTerminal(_ id: String, beside destination: String? = nil, before other: String?) {
         guard id != other, let from = opened.firstIndex(where: { $0.id == id }),
-              let session = opened[from].besideRuntimeSessionID else { return }
+              let owner = opened[from].besideRuntimeSessionID else { return }
+        let session = destination ?? owner
         if let other, view(other)?.besideRuntimeSessionID != session { return }
-        let moved = opened.remove(at: from)
+        var moved = opened.remove(at: from)
+        moved.movedBeside = moved.target == session ? nil : session
         let to = other.flatMap { other in opened.firstIndex { $0.id == other } }
             ?? opened.lastIndex { $0.besideRuntimeSessionID == session }.map { $0 + 1 }
             ?? opened.count

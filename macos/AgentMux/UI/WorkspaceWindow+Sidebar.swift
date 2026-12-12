@@ -60,7 +60,7 @@ extension WorkspaceWindowController {
         let about = Set(views.all.compactMap(\.aboutRuntimeSessionID))
         sessionNames = sessionNames.filter { listed.contains($0.key) || about.contains($0.key) }
         // A closed terminal's ordinal can be reused; never mark its successor.
-        groupFocus = groupFocus.filter { views.view($0.value) != nil }
+        groupFocus = groupFocus.filter { views.view($0.value)?.besideRuntimeSessionID == $0.key }
         let own = views.all.filter { view in
             (showOverviewInSidebar || view.kind != .overview)
                 && (view.besideRuntimeSessionID.map { !listed.contains($0) } ?? true)
@@ -324,6 +324,7 @@ extension WorkspaceWindowController {
             return menu.items.isEmpty ? nil : menu
         }
         cell.showCompactTerminals(terminals, selectedID: viewSelection, ringing: ringingViews, details: details)
+        for button in cell.compactTerminalButtons { button.dragSource = self }
     }
 
     /// The line of what the pane is on, if the list has it.
